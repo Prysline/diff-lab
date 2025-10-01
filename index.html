@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-Hant">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DiffLab</title>
+  <link rel="stylesheet" href="./src/styles/app.css" />
+</head>
+
+<body>
+  <div class="app">
+    <section class="col-left">
+      <div class="row" style="gap:10px; flex-wrap:wrap">
+        <label>畫布：
+          <select id="canvasSizePreset">
+            <option value="800x1200">立繪 800×1200</option>
+            <option value="800x1000">立繪 800×1000</option>
+            <option value="400x600">半身 400×600</option>
+            <option value="400x500">半身 400×500</option>
+            <option value="200x200">頭像 200×200</option>
+            <option value="custom">自訂</option>
+          </select>
+        </label>
+        <span id="canvasCustomSize" style="display:none">
+          W <input id="canvasWidth" type="number" min="1" value="800" style="width:80px"> ×
+          H <input id="canvasHeight" type="number" min="1" value="1200" style="width:80px">
+          <button class="btn btn-accent" id="applyCanvasSize">套用</button>
+        </span>
+        <span class="badge-soft">預覽在左側 1/3（頂端對齊）</span>
+        <span class="badge-soft">縮放：<span id="previewZoomLabel">100%</span></span>
+        <input type="range" id="previewZoom" min="25" max="400" value="100" />
+        <button class="btn" id="toggleBackground">棋盤/純黑</button>
+        <button class="btn" id="exportSingle">匯出 PNG</button>
+      </div>
+      <div class="preview-wrap" id="previewViewport">
+        <canvas id="canvasPreview" width="800" height="1200"></canvas>
+      </div>
+      <div class="toolbar">
+        <button class="btn" id="loadDemoProject">載入範例專案</button>
+        <button class="btn" id="saveProjectLocal">儲存專案</button>
+        <button class="btn" id="exportProjectJSON">匯出 JSON</button>
+        <input type="file" id="importProjectJSON" accept="application/json" style="display:none">
+        <button class="btn" id="importProjectButton">匯入 JSON</button>
+        <button class="btn btn-danger" id="resetProject">重設</button>
+      </div>
+      <div class="footer">DiffLab v0.4 · 本地運行，資料存於 LocalStorage（或手動匯入/匯出 JSON）</div>
+    </section>
+
+    <section class="col-right">
+      <!-- Parts -->
+      <div class="card">
+        <h3>部件 Parts <span class="text-mini">（單選 radio／複選 checkbox）</span></h3>
+        <div class="grid-2">
+          <button class="btn" id="addPartButton">新增部件</button>
+        </div>
+        <div id="panelParts" class="scroll"></div>
+        <div class="separator"></div>
+        <!-- 單一部件編輯器 -->
+        <div id="panelPartEditor" class="scroll" style="max-height:36vh; display:none"></div>
+      </div>
+
+      <!-- Layers -->
+      <div class="card">
+        <h3>圖層 Layers <span class="text-mini">（透明度、混合模式、遮罩）</span></h3>
+
+        <!-- 工具列：新增、更新UI、重排 -->
+        <div class="row" style="gap:8px; flex-wrap:wrap">
+          <button class="btn" id="refreshLayersUI">更新 UI</button>
+          <button class="btn" id="addLayerButton">新增圖層</button>
+          <label class="text-mini">新增 z
+            <input type="number" id="newLayerZIndex" style="width:80px" placeholder="auto">
+          </label>
+          <button class="btn" id="reorderLayersByZIndex">按 zIndex 重新排序</button>
+
+          <!-- 批次模式切換 -->
+          <button class="btn" id="toggleLayersBulkMode">批次選取：關</button>
+
+          <!-- 這三顆會跟著批次模式顯示/隱藏 -->
+          <span id="layersBulkToolbar" style="display:none">
+            <button class="btn btn-danger" id="deleteSelectedLayers">刪除勾選</button>
+            <button class="btn" id="selectAllLayers">全選</button>
+            <button class="btn" id="selectNoLayers">全不選</button>
+          </span>
+
+          <!-- 群組功能 -->
+          <select id="layerGroupFilter" class="text-mini">
+            <option value="__ALL__">全部群組</option>
+          </select>
+          <label class="text-mini" style="user-select:none">
+            <input id="filterVisibleLayersOnly" type="checkbox"> 只顯示可見
+          </label>
+          <button class="btn" id="toggleLayerGroupsCollapse">全部折疊/展開</button>
+
+        </div>
+
+        <div class="scroll" id="panelLayers"></div>
+      </div>
+
+
+      <!-- Presets -->
+      <div class="card">
+        <h3>差分 Presets</h3>
+        <div class="row" style="gap:8px; flex-wrap:wrap">
+          <button class="btn" id="selectAllPresets">全選</button>
+          <button class="btn" id="selectNoPresets">全不選</button>
+          <button class="btn btn-accent" id="exportSelectedPresets">匯出勾選 Presets</button>
+        </div>
+        <div class="row">
+          <input id="newPresetName" type="text" placeholder="新差分名稱" />
+          <button class="btn btn-accent" id="createPresetFromCurrent">儲存目前為差分</button>
+        </div>
+        <div id="panelPresets" class="scroll"></div>
+        <div class="separator"></div>
+        <div class="grid-3">
+          <button class="btn" id="applySelectedPreset">套用選取</button>
+          <button class="btn" id="renameSelectedPreset">重新命名</button>
+          <button class="btn btn-danger" id="deleteSelectedPreset">刪除</button>
+        </div>
+      </div>
+
+      <!-- Masks -->
+      <div class="card">
+        <h3>遮罩 Masks <span class="text-mini">（上傳、改名、切換模式、刪除）</span></h3>
+        <div class="row" style="gap:8px; flex-wrap:wrap">
+          <button class="btn" id="addMaskButton">新增遮罩</button>
+        </div>
+        <div id="panelMasks" class="scroll" style="max-height:40vh"></div>
+      </div>
+
+      <!-- Drawer 抽屜：圖層/變體綁定、附屬差分管理 -->
+      <div class="drawer-overlay" id="drawerOverlay"></div>
+      <div class="drawer" id="drawerroot">
+        <div class="drawer-header">
+          <div>
+            <div id="drawerTitle" style="font-weight:600">綁定管理</div>
+            <div id="drawerSubtitle" class="text-mini">—</div>
+          </div>
+          <div style="display:flex; gap:6px">
+            <input type="text" id="drawerSearchInput" placeholder="搜尋…" style="width:180px">
+            <button class="btn" id="drawerCloseButton">關閉</button>
+          </div>
+        </div>
+        <div class="drawer-tools" id="drawerToolbar"></div>
+        <div class="drawer-body" id="drawerBody"></div>
+      </div>
+      <datalist id="layerGroupsDatalist"></datalist>
+
+    </section>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+
+</html>
