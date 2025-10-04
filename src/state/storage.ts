@@ -1,7 +1,7 @@
 import { Project } from "../types/models";
 import { serializeProjectForSave } from "./persist";
 
-const KEY = "difflab.project";
+const KEY = "difflab-project";
 
 export function saveToStorage(
   p: Project,

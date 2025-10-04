@@ -20,3 +20,5 @@ export const BLEND_MODES = [
 
 export const GROUP_ALL = "__ALL__";
 export const FOLDS_STORAGE_KEY = "difflab-folds";
+
+export const VARIANT_TYPES = ["pose", "expression", "accessory", "custom"] as const;

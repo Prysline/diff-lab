@@ -1,7 +1,7 @@
-import { PartOption, Project } from "../types/models";
-import { bus } from "../lib/bus";
-import { saveToStorage } from "../state/storage";
-import { uid } from "../lib/id";
+import { Project } from "../../types/models";
+import { bus } from "../../lib/bus";
+import { saveToStorage } from "../../state/storage";
+import { createVariant, deleteVariant, updateVariant } from "../parts/variants";
 
 /**
  * 右側「單一部件編輯器」
@@ -13,9 +13,9 @@ export function renderPartEditor(
   project: Project,
   partId: string
 ) {
-  const p = project.parts.find((x) => x.id === partId);
+  const part = project.parts.find((x) => x.id === partId);
   el.innerHTML = "";
-  if (!p) {
+  if (!part) {
     el.style.display = "none";
     return;
   }
@@ -30,20 +30,20 @@ export function renderPartEditor(
 
   box.innerHTML = `
     <div class="row" style="gap:8px; flex-wrap:wrap">
-      <strong>編輯：${p.name}</strong>
-      <label>名稱 <input type="text" value="${p.name}" data-act="pname"></label>
+      <strong>編輯：${part.name}</strong>
+      <label>名稱 <input type="text" value="${part.name}" data-act="pname"></label>
       <label>型態
         <select data-act="pmode">
           <option value="single" ${
-            p.mode === "single" ? "selected" : ""
+            part.mode === "single" ? "selected" : ""
           }>單選</option>
           <option value="multi"  ${
-            p.mode === "multi" ? "selected" : ""
+            part.mode === "multi" ? "selected" : ""
           }>複選</option>
         </select>
       </label>
       <button class="btn" data-act="close">關閉</button>
-      <span class="mini">Part ID: ${p.id}</span>
+      <span class="mini">Part ID: ${part.id}</span>
     </div>
 
     <div class="row" style="gap:8px; flex-wrap:wrap">
@@ -57,52 +57,51 @@ export function renderPartEditor(
   // 綁定：名稱
   const $pname = box.querySelector<HTMLInputElement>('[data-act="pname"]')!;
   $pname.oninput = () => {
-    p.name = $pname.value.trim();
+    part.name = $pname.value.trim();
     saveToStorage(project);
-    bus.emit("PART_UPDATED", { partId: p.id, patch: { name: p.name } });
+    bus.emit("PART_UPDATED", { partId: part.id, patch: { name: part.name } });
   };
 
   // 綁定：模式
   const $pmode = box.querySelector<HTMLSelectElement>('[data-act="pmode"]')!;
   $pmode.onchange = () => {
     const val = $pmode.value === "multi" ? "multi" : "single";
-    p.mode = val;
+    part.mode = val;
     // 若由 multi → single，並已有多筆選取，保留第一筆
-    const current = project.selections.parts?.[p.id];
+    const current = project.selections.parts?.[part.id];
     if (val === "single") {
       if (Array.isArray(current)) {
-        project.selections.parts[p.id] = current[0] ?? null;
+        project.selections.parts[part.id] = [current[0]];
       } else if (typeof current !== "string") {
-        project.selections.parts[p.id] = null;
+        project.selections.parts[part.id] = [];
       }
     } else {
       // single → multi，將單值轉陣列
       if (typeof current === "string") {
-        project.selections.parts[p.id] = current ? [current] : [];
+        project.selections.parts[part.id] = current ? [current] : [];
       } else if (!Array.isArray(current)) {
-        project.selections.parts[p.id] = [];
+        project.selections.parts[part.id] = [];
       }
     }
     saveToStorage(project);
-    bus.emit("PART_UPDATED", { partId: p.id, patch: { mode: p.mode } });
+    bus.emit("PART_UPDATED", { partId: part.id, patch: { mode: part.mode } });
   };
 
   // 關閉
   const $close = box.querySelector<HTMLButtonElement>('[data-act="close"]')!;
   $close.onclick = () => {
+    el.classList.add("hidden");
     el.style.display = "none";
     el.innerHTML = "";
-    bus.emit("PART_EDIT_CLOSED", { partId: p.id });
+    bus.emit("PART_EDIT_CLOSED", { partId: part.id });
   };
 
   // 新增選項
   const $addOpt = box.querySelector<HTMLButtonElement>('[data-act="opt-add"]')!;
   $addOpt.onclick = () => {
-    const oid = uid("opt");
-    const opt: PartOption = { id: oid, name: "新選項", layerIds: [] };
-    p.options.push(opt);
+    const variant = createVariant(project);
+    part.variants.push(variant.id);
     saveToStorage(project);
-    bus.emit("PART_OPTION_CREATED", { partId: p.id, optionId: oid });
     renderOptionsList();
   };
 
@@ -111,7 +110,9 @@ export function renderPartEditor(
   const renderOptionsList = () => {
     $optList.innerHTML = "";
 
-    for (const opt of p.options) {
+    for (const variantId of part.variants) {
+      const variant = project.variants.find((x) => x.id === variantId);
+      if (!variant) continue;
       const row = document.createElement("div");
       row.className = "row";
       row.style.flexWrap = "wrap";
@@ -122,22 +123,18 @@ export function renderPartEditor(
       nameWrap.textContent = "名稱 ";
       const $name = document.createElement("input");
       $name.type = "text";
-      $name.value = opt.name;
+      $name.value = variant.name;
       $name.oninput = () => {
-        opt.name = $name.value.trim();
+        variant.name = $name.value.trim();
+        updateVariant(project, variantId, { name: variant.name });
         saveToStorage(project);
-        bus.emit("PART_OPTION_UPDATED", {
-          partId: p.id,
-          optionId: opt.id,
-          patch: { name: opt.name },
-        });
       };
       nameWrap.appendChild($name);
 
       // 顯示圖層綁定數量
       const stat = document.createElement("span");
       stat.className = "mini muted";
-      stat.textContent = `綁定圖層：${opt.layerIds?.length ?? 0}`;
+      stat.textContent = `綁定圖層：${variant.boundLayers?.length ?? 0}`;
 
       // 管理綁定（開 Drawer 或其他 UI）
       const manageBtn = document.createElement("button");
@@ -146,8 +143,8 @@ export function renderPartEditor(
       manageBtn.onclick = () => {
         bus.emit("OPEN_DRAWER", {
           kind: "part-option-bind-layers",
-          partId: p.id,
-          optionId: opt.id,
+          partId: part.id,
+          variantId: variant.id,
         });
       };
 
@@ -156,25 +153,25 @@ export function renderPartEditor(
       delBtn.className = "btn danger";
       delBtn.textContent = "刪除此選項";
       delBtn.onclick = () => {
-        if (!confirm(`刪除選項「${opt.name}」？`)) return;
+        if (!confirm(`刪除選項「${variant.name}」？`)) return;
         // 從部件移除
-        p.options = p.options.filter((o) => o.id !== opt.id);
+        part.variants = part.variants.filter(vid => vid !== variant.id);
         // 清理 selections
-        const cur = project.selections.parts?.[p.id];
-        if (typeof cur === "string" && cur === opt.id) {
-          project.selections.parts[p.id] = null;
-        } else if (Array.isArray(cur)) {
-          project.selections.parts[p.id] = cur.filter((x) => x !== opt.id);
+        const current = project.selections.parts?.[part.id];
+        if (typeof current === "string" && current === variant.id) {
+          project.selections.parts[part.id] = [];
+        } else if (Array.isArray(current)) {
+          project.selections.parts[part.id] = current.filter((x) => x !== variant.id);
         }
         saveToStorage(project);
-        bus.emit("PART_OPTION_DELETED", { partId: p.id, optionId: opt.id });
+        deleteVariant(project, variant.id);
         renderOptionsList();
       };
 
       // 標示 ID
       const idTag = document.createElement("span");
       idTag.className = "mini";
-      idTag.textContent = `Option ID: ${opt.id}`;
+      idTag.textContent = `Variant ID: ${variant.id}`;
 
       row.append(idTag, nameWrap, stat, manageBtn, delBtn);
       $optList.appendChild(row);

@@ -32,22 +32,19 @@ export function draw(project: Project, ctx: CanvasRenderingContext2D) {
       if (img && img.complete) {
         ax.drawImage(img, 0, 0, width, height);
       }
-    } else if ((layer as any).fill) {
-      ax.fillStyle = (layer as any).fill;
-      ax.fillRect(0, 0, width, height);
     }
 
     let maskedCanvas: HTMLCanvasElement = offA;
 
     // 群組遮罩
     if (
-      (layer as any).maskSource === "group" &&
-      Array.isArray((layer as any).maskGroups)
+      (layer as Layer).maskSource === "group" &&
+      Array.isArray((layer as Layer).maskGroups)
     ) {
       const groupMask = buildGroupMask(
         project,
         ordered,
-        (layer as any).maskGroups,
+        (layer as Layer).maskGroups!,
         layer.maskMode ?? "alpha",
         layer.id,
         groupMaskCache
@@ -126,8 +123,9 @@ function buildGroupMask(
   off.width = width;
   off.height = height;
   const offContext = off.getContext("2d")!;
-  const set = new Set(groups.map((s) => s.trim()).filter(Boolean));
 
+  // 把 ordered 中屬於任一指定群組的可見層合成到 off
+  const set = new Set(groups.map((s) => s.trim()).filter(Boolean));
   for (const L of ordered) {
     if (!L.group || !set.has(L.group.trim())) continue;
     if (excludeId && L.id === excludeId) continue;
@@ -137,9 +135,8 @@ function buildGroupMask(
     if (L.imageSrc) {
       const img = getImageCache(L.imageSrc);
       if (img && img.complete) offContext.drawImage(img, 0, 0, width, height);
-    } else if ((L as any).fill) {
-      offContext.fillStyle = (L as any).fill;
-      offContext.fillRect(0, 0, off.width, off.height);
+    } else {
+      continue; // ← 不參與，避免整張變白遮罩
     }
   }
 

@@ -1,10 +1,10 @@
 // src/main.ts
-import type { Layer, Project } from "./types/models";
+import type { AttachmentRef, Layer, Project } from "./types/models";
 import { draw } from "./draw/compositor";
 
 // UI modules
-import { renderParts } from "./ui/parts";
-import { renderVariants } from "./ui/variants";
+import { renderPartList, renderParts } from "./ui/parts/parts";
+import { renderVariants } from "./ui/parts/variants";
 import { initMasksUI, renderMasks } from "./ui/masks";
 import { initPresetsUI, renderPresets } from "./ui/presets";
 import { initDrawer } from "./ui/drawer";
@@ -25,43 +25,22 @@ import {
   assetsRuntime,
   clearAllAssetRuntime,
 } from "./state/assets";
-
-// 若你已有 state/project.ts 提供 Default Project，請改用該 export
-function createDefaultProject(): Project {
-  return {
-    canvas: { width: 800, height: 1200, scale: 1, background: "checker" },
-    parts: [],
-    variants: [],
-    layers: [],
-    masks: [],
-    presets: [],
-    selections: { parts: {}, variants: {} },
-    meta: {
-      version: "0.5",
-      createdAt: new Date().toISOString(),
-      name: "DiffLab Project",
-    },
-  };
-}
+import { demoProject, emptyProject, migrate } from "./state/project";
+import { applySelectionsToLayers } from "./core/applySelections";
+import { bus } from "./lib/bus";
+import { renderPartEditor } from "./ui/parts/partEditor";
 
 // ---- DOM helpers（雙路相容：新舊 id 都試一次） ----
 const $ = (id: string) => document.getElementById(id);
-function pick<T extends HTMLElement>(...ids: string[]): T {
-  for (const id of ids) {
-    const el = $(id) as T | null;
-    if (el) return el;
-  }
-  throw new Error(`Missing element: ${ids.join(" | ")}`);
-}
 
 // ---- App 級共享狀態/函式 ----
 let project: Project;
 let canvas: HTMLCanvasElement;
-let ctx: CanvasRenderingContext2D;
+let canvasContext: CanvasRenderingContext2D;
 
 // 集中重繪，給各模組呼叫
 function redraw() {
-  draw(project, ctx);
+  draw(project, canvasContext);
 }
 
 // 集中存檔，順手帶上 assetsRuntime 的 dataURL 暫存，確保 blob 轉 dataURL
@@ -81,112 +60,60 @@ function persist() {
 function ensureCanvasSizeFromProject() {
   canvas.width = project.canvas.width;
   canvas.height = project.canvas.height;
+  redraw();
 }
 
 function setPreviewZoom(pct: number) {
   const s = Math.max(0.01, pct / 100);
-  const label = pick<HTMLElement>("previewZoomLabel", "zoomLabel");
+  const label = $("previewZoomLabel") as HTMLElement;
   label.textContent = `${Math.round(pct)}%`;
 
   // 預覽容器
-  const viewport = pick<HTMLElement>("previewViewport", "previewWrap");
+  const viewport = $("previewViewport") as HTMLElement;
   canvas.style.transformOrigin = "top center";
   canvas.style.transform = `scale(${s})`;
   viewport.scrollTop = 0; // 維持頂對齊
 }
 
-// ---- 規範化舊資料：補齊新欄位、移除廢欄位 ----
-function normalizeProjectShape(p: Project): Project {
-  p.masks ||= [];
-  p.layers ||= [];
-  p.parts ||= [];
-  p.variants ||= [];
-  p.presets ||= [];
-  p.selections ||= { parts: {}, variants: {} as Record<string, boolean> };
-
-  // Layer 正規化：移除 asMask 舊欄位、補 mask/group 欄位
-  for (const L of p.layers) {
-    if (typeof (L as any).asMask !== "undefined") {
-      delete (L as any).asMask; // 明確清掉
-    }
-    if (!("visible" in L)) (L as Layer).visible = true;
-    if (typeof L.opacity !== "number") L.opacity = 1;
-    if (!("blendMode" in L)) (L as Layer).blendMode = "source-over" as any;
-    if (!("zIndex" in L)) (L as Layer).zIndex = 0;
-    if (!("maskMode" in L)) (L as Layer).maskMode = "alpha";
-    if (!("maskId" in L)) (L as Layer).maskId = null;
-    if (!("maskSource" in (L as any))) (L as any).maskSource = "image";
-    if (!Array.isArray((L as any).maskGroups)) (L as any).maskGroups = [];
-    if (!("group" in L)) (L as any).group = "";
-  }
-
-  // Variant 正規化：新版欄位
-  for (const v of p.variants) {
-    if (!Array.isArray((v as any).boundLayers)) (v as any).boundLayers = [];
-    if (!Array.isArray((v as any).attachments)) (v as any).attachments = [];
-    // 移除舊欄位
-    delete (v as any).linkedLayers;
-    delete (v as any).attachLayers;
-  }
-
-  // Selection 正規化
-  p.selections.parts ||= {};
-  p.selections.variants ||= {};
-  return p;
-}
-
 // ---- 初始化各 UI 模組 ----
 function initPanels() {
   // Parts
-  const partsEl = pick<HTMLElement>("parts", "panelParts");
-  renderParts(partsEl, project);
-
-  // Variants（若你的 UI 沒獨立面板，可保留但不掛任何節點）
-  const variantsEl = document.getElementById("variants");
-  if (variantsEl) renderVariants(variantsEl, project);
+  const partListEl = $("partsList") as HTMLElement;
+  renderParts(
+    {
+      panelEl: $("panelParts") as HTMLElement,
+      toolsRowEl: $("panelPartsTools") as HTMLElement,
+      listEl: partListEl,
+      partEditorEl: $("partEditor") as HTMLElement,
+    },
+    project
+  );
 
   // Layers
-  const layersEl = pick<HTMLElement>("layers", "panelLayers");
+  const layersEl = $("panelLayers") as HTMLElement;
   // 取得 Layers 相關控制節點（雙路相容）
-  const filterSel = pick<HTMLSelectElement>("groupFilter", "layerGroupFilter");
-  const onlyVisibleChk = pick<HTMLInputElement>(
-    "onlyVisible",
-    "filterVisibleLayersOnly"
-  );
-  const toggleBulkBtn = pick<HTMLButtonElement>(
-    "toggleBulk",
-    "toggleLayersBulkMode"
-  );
-  const bulkToolbar = pick<HTMLElement>("bulkBtns", "layersBulkToolbar");
-  const delPickedBtn = pick<HTMLButtonElement>(
-    "deletePicked",
-    "deleteSelectedLayers"
-  );
-  const pickAllBtn = pick<HTMLButtonElement>("pickAll", "selectAllLayers");
-  const pickNoneBtn = pick<HTMLButtonElement>("pickNone", "selectNoLayers");
-  const addLayerBtn = pick<HTMLButtonElement>("addLayer", "addLayerButton");
-  const newLayerZInput = pick<HTMLInputElement>("newLayerZ", "newLayerZIndex");
-  const reorderZBtn = pick<HTMLButtonElement>(
-    "reorderZ",
-    "reorderLayersByZIndex"
-  );
-  const refreshLayersUIButton = pick<HTMLButtonElement>(
-    "refreshUI",
-    "refreshLayersUI"
-  );
-  const toggleAllGroupsBtn = pick<HTMLButtonElement>(
-    "toggleAllGroups",
+  const filterSel = $("layerGroupFilter");
+  const onlyVisibleChk = $("filterVisibleLayersOnly") as HTMLInputElement;
+  const toggleBulkBtn = $("toggleLayersBulkMode") as HTMLButtonElement;
+  const bulkToolbar = $("layersBulkToolbar") as HTMLElement;
+  const delPickedBtn = $("deleteSelectedLayers") as HTMLButtonElement;
+  const pickAllBtn = $("selectAllLayers") as HTMLButtonElement;
+  const pickNoneBtn = $("selectNoLayers") as HTMLButtonElement;
+  const addLayerBtn = $("addLayerButton") as HTMLButtonElement;
+  const newLayerZInput = $("newLayerZIndex") as HTMLInputElement;
+  const reorderZBtn = $("reorderLayersByZIndex") as HTMLButtonElement;
+  const refreshLayersUIButton = $("refreshLayersUI") as HTMLButtonElement;
+  const toggleAllGroupsBtn = $(
     "toggleLayerGroupsCollapse"
-  );
-  const groupsDatalist = document.getElementById(
-    "layerGroupsDatalist"
-  ) as HTMLDataListElement | null;
+  ) as HTMLButtonElement;
 
-  initLayersUI(project, ctx);
+  const groupsDatalist = $("layerGroupsDatalist") as HTMLDataListElement | null;
+
+  initLayersUI(project, canvasContext);
   renderLayers(project); // 首次渲染
 
   // Masks
-  const masksPanel = pick<HTMLElement>("masksList", "panelMasks");
+  const masksPanel = $("panelMasks") as HTMLElement;
   initMasksUI(project, {
     panelEl: masksPanel,
     canvas,
@@ -197,13 +124,13 @@ function initPanels() {
 
   // Presets
   initPresetsUI(project, canvas);
-  renderPresets(pick<HTMLElement>("presets", "panelPresets"), project);
+  renderPresets($("panelPresets") as HTMLElement, project);
 
   initDrawer({
     project,
     canvas,
     onPersist: () => persist(),
-    onRefreshParts: () => renderParts(partsEl, project),
+    onRefreshParts: () => renderPartList(partListEl, project),
     onRefreshLayers: () => renderLayers(project),
   });
 }
@@ -211,11 +138,11 @@ function initPanels() {
 // ---- 畫布/工具列事件 ----
 function initCanvasAndToolbar() {
   // 尺寸預設選單
-  const sizePreset = pick<HTMLSelectElement>("sizePreset", "canvasSizePreset");
-  const customSizeWrap = pick<HTMLElement>("customSize", "canvasCustomSize");
-  const inputW = pick<HTMLInputElement>("w", "canvasWidth");
-  const inputH = pick<HTMLInputElement>("h", "canvasHeight");
-  const applySizeBtn = pick<HTMLButtonElement>("applySize", "applyCanvasSize");
+  const sizePreset = $("canvasSizePreset") as HTMLSelectElement;
+  const customSizeWrap = $("canvasCustomSize") as HTMLElement;
+  const inputW = $("canvasWidth") as HTMLInputElement;
+  const inputH = $("canvasHeight") as HTMLInputElement;
+  const applySizeBtn = $("applyCanvasSize") as HTMLButtonElement;
 
   sizePreset.onchange = () => {
     if (sizePreset.value === "custom") {
@@ -239,10 +166,10 @@ function initCanvasAndToolbar() {
     redraw();
   };
 
-  const zoom = pick<HTMLInputElement>("zoom", "previewZoom");
+  const zoom = $("previewZoom") as HTMLInputElement;
   zoom.oninput = () => setPreviewZoom(parseInt(zoom.value || "100", 10));
 
-  const toggleBG = pick<HTMLButtonElement>("toggleBG", "toggleBackground");
+  const toggleBG = $("toggleBackground") as HTMLButtonElement;
   toggleBG.onclick = () => {
     project.canvas.background =
       project.canvas.background === "black" ? "checker" : "black";
@@ -251,7 +178,7 @@ function initCanvasAndToolbar() {
   };
 
   // 匯出單張
-  const exportPNG = pick<HTMLButtonElement>("exportPNG", "exportSingle");
+  const exportPNG = $("exportSingle") as HTMLButtonElement;
   exportPNG.onclick = () => {
     redraw();
     const a = document.createElement("a");
@@ -265,14 +192,14 @@ function initCanvasAndToolbar() {
 // ---- 專案存取（JSON）與快速操作 ----
 function initProjectIOButtons() {
   // 儲存到瀏覽器
-  const saveBtn = pick<HTMLButtonElement>("saveProject", "saveProjectLocal");
+  const saveBtn = $("saveProjectLocal") as HTMLButtonElement;
   saveBtn.onclick = () => {
     persist();
     flash("已儲存到瀏覽器");
   };
 
   // 匯出 JSON
-  const exportBtn = pick<HTMLButtonElement>("exportJSON", "exportProjectJSON");
+  const exportBtn = $("exportProjectJSON") as HTMLButtonElement;
   exportBtn.onclick = () => {
     const clean = serializeProjectForSave(project, {
       layerLastDataURL: assetsRuntime.layerLastDataURL,
@@ -288,8 +215,8 @@ function initProjectIOButtons() {
   };
 
   // 匯入 JSON
-  const importBtn = pick<HTMLButtonElement>("importBtn", "importProjectButton");
-  const importInput = pick<HTMLInputElement>("importJSON", "importProjectJSON");
+  const importBtn = $("importProjectButton") as HTMLButtonElement;
+  const importInput = $("importProjectJSON") as HTMLInputElement;
   importBtn.onclick = () => {
     importInput.value = "";
     importInput.click();
@@ -306,29 +233,30 @@ function initProjectIOButtons() {
     if (!file) return;
     try {
       const next = await importProjectJSON(file);
-      project = normalizeProjectShape(next);
+      project = migrate(next);
       persist();
       bootstrap(true);
-    } catch {
+    } catch (e) {
+      console.error(e);
       alert("JSON 解析失敗");
     }
   };
 
   // 重設
-  const resetBtn = pick<HTMLButtonElement>("resetAll", "resetProject");
+  const resetBtn = $("resetProject") as HTMLButtonElement;
   resetBtn.onclick = () => {
     if (!confirm("重設並清空 LocalStorage？")) return;
     localStorage.removeItem("difflab-project");
     clearAllAssetRuntime();
-    project = createDefaultProject();
+    project = emptyProject();
     bootstrap(true);
   };
 
   // Demo
-  const demoBtn = pick<HTMLButtonElement>("loadDemo", "loadDemoProject");
+  const demoBtn = $("loadDemoProject") as HTMLButtonElement;
   demoBtn.onclick = () => {
     clearAllAssetRuntime();
-    project = createDefaultProject();
+    project = demoProject();
     persist();
     bootstrap(true);
   };
@@ -352,20 +280,153 @@ function flash(msg: string) {
   setTimeout(() => b.remove(), 1200);
 }
 
+function subscribeBus() {
+  const partListEl = $("partsList") as HTMLElement;
+
+  // 畫布
+  bus.on("CANVAS_RESIZED", ({ width, height }) => {
+    ensureCanvasSizeFromProject();
+    persist();
+    redraw();
+  });
+  bus.on("BACKGROUND_TOGGLED", () => {
+    persist();
+    redraw();
+  });
+  bus.on("PREVIEW_ZOOM_CHANGED", () => {
+    /* 僅 UI 效果，無需 persist */
+  });
+  bus.on("DRAW_REQUESTED", () => redraw());
+
+  // 部件與變體
+  bus.on("PART_SELECTION_CHANGED", () => {
+    applySelectionsToLayers(project);
+    persist();
+    renderLayers(project);
+    renderPartList(partListEl, project);
+    redraw();
+  });
+  bus.on("VARIANT_TOGGLED", () => {
+    applySelectionsToLayers(project);
+    persist();
+    renderLayers(project);
+    renderPartList(partListEl, project);
+    redraw();
+  });
+  bus.on("VARIANT_BOUND_LAYERS_CHANGED", () => {
+    applySelectionsToLayers(project);
+    persist();
+    renderLayers(project);
+    redraw();
+  });
+  bus.on("VARIANT_ATTACHMENT_TOGGLED", ({ variantId, attaches}) => {
+    (attaches as AttachmentRef[]).forEach((attachment) => {
+      project.selections.attachments[variantId][attachment.layerId] = attachment.enabled;
+    });
+    applySelectionsToLayers(project);
+    persist();
+    renderLayers(project);
+    redraw();
+  });
+  bus.on("PART_EDIT_OPENED", ({ partId }) => {
+    ($("partEditor") as HTMLElement).classList.remove("hidden");
+    renderPartEditor($("partEditor") as HTMLElement, project, partId);
+  });
+
+  // 圖層
+  bus.on("LAYER_ADDED", () => {
+    persist();
+    renderLayers(project);
+    redraw();
+  });
+  bus.on("LAYER_UPDATED", () => {
+    persist();
+    renderLayers(project);
+    redraw();
+  });
+  bus.on("LAYER_DELETED", () => {
+    persist();
+    renderLayers(project);
+    redraw();
+  });
+  bus.on("LAYERS_BULK_DELETED", () => {
+    persist();
+    renderLayers(project);
+    redraw();
+  });
+  bus.on("LAYERS_REORDERED", () => {
+    persist();
+    renderLayers(project);
+    redraw();
+  });
+
+  // 遮罩
+  bus.on("MASK_ADDED", () => {
+    persist();
+    renderMasks();
+    renderLayers(project);
+    redraw();
+  });
+  bus.on("MASK_UPDATED", () => {
+    persist();
+    renderMasks();
+    renderLayers(project);
+    redraw();
+  });
+  bus.on("MASK_DELETED", () => {
+    persist();
+    renderMasks();
+    renderLayers(project);
+    redraw();
+  });
+
+  // Presets
+  bus.on("PRESET_CREATED", () => {
+    persist();
+    renderPresets($("presetsList") as HTMLElement, project);
+  });
+  bus.on("PRESET_APPLIED", () => {
+    applySelectionsToLayers(project);
+    persist();
+    renderPartList(partListEl, project);
+    renderLayers(project);
+    redraw();
+  });
+  bus.on("PRESET_RENAMED", () => {
+    persist();
+    renderPresets($("presetsList") as HTMLElement, project);
+  });
+  bus.on("PRESET_DELETED", () => {
+    persist();
+    renderPresets($("presetsList") as HTMLElement, project);
+  });
+  // bus.on("PRESETS_EXPORTED", ({ ids }) => exportSelectedPresets(ids));
+
+  // 專案
+  bus.on("PROJECT_SAVED", () => {
+    /* 已 persist */
+  });
+  bus.on("PROJECT_LOADED", () => {
+    /* bootstrap 中處理 */
+  });
+}
+
 // ---- 進入點 ----
 function bootstrap(skipLoad = false) {
   // 1) 載入/建立 project
-  if (!skipLoad) {
-    const loaded = loadFromStorage();
-    project = normalizeProjectShape(loaded ?? createDefaultProject());
-  } else {
-    project = normalizeProjectShape(project);
-  }
+  const TARGET_VERSION = "0.5.0" as const;
+
+  const loaded = skipLoad ? null : loadFromStorage();
+  const base: Project = skipLoad ? project : loaded ?? emptyProject();
+
+  // 若不是目標版就遷移，否則直接使用
+  project = base.meta?.version === TARGET_VERSION ? base : migrate(base);
+
 
   // 2) 畫布
   canvas = $("canvasPreview") as HTMLCanvasElement;
   if (!canvas) throw new Error("找不到畫布節點 #canvas / #canvasPreview");
-  ctx = canvas.getContext("2d")!;
+  canvasContext = canvas.getContext("2d")!;
   ensureCanvasSizeFromProject();
   setPreviewZoom(100);
 
@@ -373,6 +434,8 @@ function bootstrap(skipLoad = false) {
   initCanvasAndToolbar();
   initProjectIOButtons();
   initPanels();
+
+  subscribeBus();
 
   // 4) 首次重繪
   redraw();

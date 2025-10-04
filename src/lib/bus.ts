@@ -6,6 +6,7 @@ class EventBus {
   on(event: string, handler: Handler) {
     if (!this.map.has(event)) this.map.set(event, new Set());
     this.map.get(event)!.add(handler);
+    console.log(`[bus:${event}]`, handler);
     return () => this.off(event, handler);
   }
 

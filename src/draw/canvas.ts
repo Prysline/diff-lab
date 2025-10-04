@@ -2,7 +2,7 @@ import { Project } from "../types/models";
 
 export interface CanvasEnv {
   canvas: HTMLCanvasElement;
-  ctx: CanvasRenderingContext2D;
+  context: CanvasRenderingContext2D;
   setBackground(mode: Project["canvas"]["background"]): void;
   setViewScale(scale: number): void;
   resize(w: number, h: number): void;
@@ -11,7 +11,7 @@ export interface CanvasEnv {
 
 /** 建立畫布環境：處理預覽縮放與背景（不改輸出解析度） */
 export function createCanvasEnv(canvas: HTMLCanvasElement, initialBg: Project["canvas"]["background"]): CanvasEnv {
-  const ctx = canvas.getContext("2d")!;
+  const context = canvas.getContext("2d")!;
   let viewScale = 1;
 
   function setBackground(mode: "checker"|"black"|"white") {
@@ -45,5 +45,5 @@ export function createCanvasEnv(canvas: HTMLCanvasElement, initialBg: Project["c
   setBackground(initialBg);
   setViewScale(1);
 
-  return { canvas, ctx, setBackground, setViewScale, resize, setZoom };
+  return { canvas, context, setBackground, setViewScale, resize, setZoom };
 }
