@@ -1,6 +1,5 @@
 // src/main.ts
 import type { AttachmentRef, Layer, Project } from "./types/models";
-import { draw } from "./draw/compositor";
 
 // UI modules
 import { renderPartList, renderParts } from "./ui/parts/parts";
@@ -29,6 +28,8 @@ import { demoProject, emptyProject, migrate } from "./state/project";
 import { applySelectionsToLayers } from "./core/applySelections";
 import { bus } from "./lib/bus";
 import { renderPartEditor } from "./ui/parts/partEditor";
+import { scheduleDraw, setRedraw } from "./lib/scheduler";
+import { draw } from "./draw/compositor";
 
 // ---- DOM helpers（雙路相容：新舊 id 都試一次） ----
 const $ = (id: string) => document.getElementById(id);
@@ -40,7 +41,7 @@ let canvasContext: CanvasRenderingContext2D;
 
 // 集中重繪，給各模組呼叫
 function redraw() {
-  draw(project, canvasContext);
+  scheduleDraw();
 }
 
 // 集中存檔，順手帶上 assetsRuntime 的 dataURL 暫存，確保 blob 轉 dataURL
@@ -422,7 +423,6 @@ function bootstrap(skipLoad = false) {
   // 若不是目標版就遷移，否則直接使用
   project = base.meta?.version === TARGET_VERSION ? base : migrate(base);
 
-
   // 2) 畫布
   canvas = $("canvasPreview") as HTMLCanvasElement;
   if (!canvas) throw new Error("找不到畫布節點 #canvas / #canvasPreview");
@@ -436,6 +436,9 @@ function bootstrap(skipLoad = false) {
   initPanels();
 
   subscribeBus();
+
+  // 註冊全域重繪回呼（給 scheduler 使用）
+  setRedraw(() => draw(project, canvasContext));
 
   // 4) 首次重繪
   redraw();

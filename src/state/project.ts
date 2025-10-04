@@ -1,4 +1,16 @@
-import { Project, CanvasConfig, Part, Variant, Layer, Mask, Preset, AttachmentRef, SelectionSnapshot, BlendMode, ProjectMeta } from "../types/models";
+import {
+  Project,
+  CanvasConfig,
+  Part,
+  Variant,
+  Layer,
+  Mask,
+  Preset,
+  AttachmentRef,
+  SelectionSnapshot,
+  BlendMode,
+  ProjectMeta,
+} from "../types/models";
 import { uid } from "../lib/id";
 import { VARIANT_TYPES } from "../constants";
 
@@ -14,17 +26,27 @@ export function emptyProject(name = "Demo Project"): Project {
     layers: [],
     masks: [],
     presets: [],
-    selections: { parts: {}, variants: {} },
-    meta: { version: "0.5.0", createdAt: new Date().toISOString(), name }
+    selections: {
+      parts: {}, variants: {},
+      attachments: {}
+    },
+    meta: { version: "0.5.0", createdAt: new Date().toISOString(), name },
   };
 }
 
 /* ----------------------- Helpers：統一/去重/取名 ----------------------- */
-const isNonEmptyString = (x: unknown): x is string => typeof x === "string" && x.trim().length > 0;
+const isNonEmptyString = (x: unknown): x is string =>
+  typeof x === "string" && x.trim().length > 0;
 
 type RawAttachment =
   | string
-  | { layerId?: unknown; id?: unknown; kind?: unknown; type?: unknown; enabled?: unknown }
+  | {
+      layerId?: unknown;
+      id?: unknown;
+      kind?: unknown;
+      type?: unknown;
+      enabled?: unknown;
+    }
   | null
   | undefined;
 
@@ -37,7 +59,8 @@ function normalizeAttachment(item: RawAttachment): AttachmentRef | null {
   if (!item || typeof item !== "object") return null;
 
   const layerId =
-    (isNonEmptyString((item as any).layerId) && String((item as any).layerId)) ||
+    (isNonEmptyString((item as any).layerId) &&
+      String((item as any).layerId)) ||
     (isNonEmptyString((item as any).id) && String((item as any).id)) ||
     "";
 
@@ -61,14 +84,16 @@ function collectBoundLayers(
   const merged = new Set<string>();
 
   const addList = (lst: unknown) => {
-    if (Array.isArray(lst)) for (const x of lst) if (isNonEmptyString(x)) merged.add(x);
+    if (Array.isArray(lst))
+      for (const x of lst) if (isNonEmptyString(x)) merged.add(x);
   };
 
   addList(v?.boundLayers);
   addList(v?.linkedLayers);
 
   const inferred = inferredBound.get(id);
-  if (inferred) for (const lid of inferred) if (isNonEmptyString(lid)) merged.add(lid);
+  if (inferred)
+    for (const lid of inferred) if (isNonEmptyString(lid)) merged.add(lid);
 
   return Array.from(merged);
 }
@@ -115,7 +140,9 @@ function normalizeVariants(
 
   if (p.variants && !Array.isArray(p.variants)) {
     for (const [key, v] of Object.entries<any>(p.variants)) {
-      const id = (isNonEmptyString(v?.id) && String(v.id)) || (isNonEmptyString(key) ? key : "");
+      const id =
+        (isNonEmptyString(v?.id) && String(v.id)) ||
+        (isNonEmptyString(key) ? key : "");
       if (!id) continue;
       entries.push({ id, v });
     }
@@ -133,7 +160,9 @@ function normalizeVariants(
 
     const rawAttach = v?.attachLayers ?? v?.attachments ?? [];
     const attachList = Array.isArray(rawAttach) ? rawAttach : [];
-    const normalized = attachList.map(normalizeAttachment).filter((x): x is AttachmentRef => !!x);
+    const normalized = attachList
+      .map(normalizeAttachment)
+      .filter((x): x is AttachmentRef => !!x);
 
     // 去重：以「最後出現」為準
     const byId = new Map<string, AttachmentRef>();
@@ -187,6 +216,7 @@ export function migrate(input: any): Project {
     : [];
 
   /* ------- layers ------- */
+  const boundLayersMap = new Map<string, Set<string>>();
   const layers: Layer[] = Array.isArray(src.layers)
     ? src.layers.map((L: any) => {
         const out: Layer = {
@@ -211,6 +241,14 @@ export function migrate(input: any): Project {
           group: L.group ?? "",
           transform: L.transform ?? undefined,
         };
+
+        if (L.linkedBy.length > 0) {
+          if (!boundLayersMap.has(L.linkedBy)) {
+            boundLayersMap.set(L.linkedBy, new Set());
+          }
+          boundLayersMap.get(L.linkedBy)?.add(L.id);
+        }
+
         // 清掉舊欄位
         delete (out as any).linkedBy;
         return out;
@@ -254,6 +292,17 @@ export function migrate(input: any): Project {
       order: typeof ov.order === "number" ? ov.order : undefined,
     } as Variant;
   });
+  boundLayersMap.forEach((layerIds, vid) => {
+    if (!layerIds.size) return;
+    const variantId = vid[0]
+    const variant = variants.find((v) => v.id === variantId);
+    console.log("variant", variant);
+    console.log("boundLayers", variantId, layerIds);
+    layerIds.forEach((layerId) => {
+      if (variant?.boundLayers?.includes(layerId)) return;
+      variant?.boundLayers?.push(layerId);
+    });
+  });
 
   /* ------- selections：舊 { partId: string[] } → 新快照 ------- */
   const selPartsRaw =
@@ -285,10 +334,6 @@ export function migrate(input: any): Project {
       }
     }
   }
-  // 沒任何項目時，清掉空物件以免存檔冗餘
-  if (snapshot.attachments && !Object.keys(snapshot.attachments).length) {
-    snapshot.attachments = undefined;
-  }
 
   /* ------- presets（若存在則把 selections 同步轉型） ------- */
   const presets: Preset[] = Array.isArray(src.presets)
@@ -296,10 +341,14 @@ export function migrate(input: any): Project {
         const newSnap: SelectionSnapshot = {
           parts: {},
           variants: {},
-          attachments: undefined,
+          attachments: {},
           layerOverrides: undefined,
         };
-        if (preset && preset.selections && typeof preset.selections === "object") {
+        if (
+          preset &&
+          preset.selections &&
+          typeof preset.selections === "object"
+        ) {
           for (const p of parts) {
             newSnap.parts[p.id] = preset.selections[p.id];
           }
@@ -326,7 +375,7 @@ export function migrate(input: any): Project {
       })
     : [];
 
-  console.log("presets:", presets)
+  console.log("presets:", presets);
 
   /* ------- 規則一、規則二：單選保底 + 缺漏補齊 ------- */
   // 先做一個查表：variantId 屬於哪些 part
@@ -391,23 +440,75 @@ export function demoProject(): Project {
   const eyeClose = uid("layer");
 
   p.layers = [
-    { id: baseId, name: "Base", zIndex: 0, visible: true,  opacity: 1, blendMode: "source-over", imageSrc: makeSolidDataURL("#ffffff"), group: "base" },
-    { id: eyeOpen, name: "Eye Open",  zIndex: 1, visible: true,  opacity: 1, blendMode: "source-over", imageSrc: makeCircleDataURL("#2b6cb0"), group: "face" },
-    { id: eyeClose, name: "Eye Close", zIndex: 1, visible: false, opacity: 1, blendMode: "source-over", imageSrc: makeRectDataURL("#2b6cb0"),  group: "face" }
+    {
+      id: baseId,
+      name: "Base",
+      zIndex: 0,
+      visible: true,
+      opacity: 1,
+      blendMode: "source-over",
+      imageSrc: makeSolidDataURL("#ffffff"),
+      group: "base",
+    },
+    {
+      id: eyeOpen,
+      name: "Eye Open",
+      zIndex: 1,
+      visible: true,
+      opacity: 1,
+      blendMode: "source-over",
+      imageSrc: makeCircleDataURL("#2b6cb0"),
+      group: "face",
+    },
+    {
+      id: eyeClose,
+      name: "Eye Close",
+      zIndex: 1,
+      visible: false,
+      opacity: 1,
+      blendMode: "source-over",
+      imageSrc: makeRectDataURL("#2b6cb0"),
+      group: "face",
+    },
   ];
 
   // 兩個變體：開眼/閉眼，各自綁定一張圖層
-  const vOpen: Variant  = { id: uid("var"), name: "睜眼", type: "expression", boundLayers: [eyeOpen], attachments: [] };
-  const vClose: Variant = { id: uid("var"), name: "閉眼", type: "expression", boundLayers: [eyeClose], attachments: [] };
+  const vOpen: Variant = {
+    id: uid("var"),
+    name: "睜眼",
+    type: "expression",
+    boundLayers: [eyeOpen],
+    attachments: [],
+  };
+  const vClose: Variant = {
+    id: uid("var"),
+    name: "閉眼",
+    type: "expression",
+    boundLayers: [eyeClose],
+    attachments: [],
+  };
 
   // 一個自由變體（不屬於任何 part），預設不啟用
-  const vSmile: Variant = { id: uid("var"), name: "笑", type: "expression", boundLayers: [], attachments: [] };
+  const vSmile: Variant = {
+    id: uid("var"),
+    name: "笑",
+    type: "expression",
+    boundLayers: [],
+    attachments: [],
+  };
 
   p.variants = [vOpen, vClose, vSmile];
 
   // 一個單選部件：列出可用變體 id
   const partId = uid("part");
-  p.parts = [{ id: partId, name: "眼睛", mode: "single", variants: [vOpen.id, vClose.id] }];
+  p.parts = [
+    {
+      id: partId,
+      name: "眼睛",
+      mode: "single",
+      variants: [vOpen.id, vClose.id],
+    },
+  ];
 
   // selections：單選部件選 vOpen，自由變體 vSmile 關閉
   p.selections.parts[partId] = [vOpen.id];
@@ -418,22 +519,33 @@ export function demoProject(): Project {
 
 // 內建小圖生成（不依賴外部檔案）
 function makeSolidDataURL(color: string, w = 512, h = 512) {
-  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext("2d")!;
-  ctx.fillStyle = color; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, w, h);
   return c.toDataURL("image/png");
 }
 function makeCircleDataURL(color: string, w = 512, h = 512) {
-  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext("2d")!;
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(w/2, h/2, Math.min(w,h)/6, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(w / 2, h / 2, Math.min(w, h) / 6, 0, Math.PI * 2);
+  ctx.fill();
   return c.toDataURL("image/png");
 }
 function makeRectDataURL(color: string, w = 512, h = 512) {
-  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext("2d")!;
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = color; ctx.fillRect(w*0.4, h*0.45, w*0.2, h*0.1);
+  ctx.fillStyle = color;
+  ctx.fillRect(w * 0.4, h * 0.45, w * 0.2, h * 0.1);
   return c.toDataURL("image/png");
 }

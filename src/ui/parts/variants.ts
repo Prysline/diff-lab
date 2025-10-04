@@ -298,8 +298,16 @@ export function toggleVariant(
 ) {
   const part = project.parts.find((part) => part.id === partId);
   if (!part) return;
+
+  const currentVariants = project.selections.parts[partId] || [];
+  console.log("variant:", project.variants.find((v) => v.id === variantId));
+
   if (part.mode === "single") {
     project.selections.parts[partId] = [];
+  } else if (part.mode === "multi" && currentVariants.includes(variantId)) {
+    const index = currentVariants.indexOf(variantId);
+    if (index >= 0) currentVariants.splice(index, 1);
+    return;
   }
   project.selections.parts[partId].push(variantId);
 }

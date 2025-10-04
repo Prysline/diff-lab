@@ -1,3 +1,6 @@
+import { scheduleDraw } from "./scheduler";
+
+
 const cache = new Map<string, HTMLImageElement>();
 
 /** 預先載入圖片，會等 decode 完成才 resolve */
@@ -20,18 +23,45 @@ export async function loadImage(src: string): Promise<HTMLImageElement> {
 
 /** 非同步安全：如果還沒 ready，回傳 undefined，同時啟動載入 */
 export function getImageCache(src: string): HTMLImageElement | undefined {
+  if (!src) return undefined;
+
   const hit = cache.get(src);
-  if (hit) return hit;
-  // 尚未快取 → 觸發載入但不 await
-  prime(src);
-  return undefined;
+  if (hit) {
+    if (!hit.complete) {
+      hit.onload = scheduleDraw;
+      hit.onerror = scheduleDraw;
+    }
+    return hit;
+  }
+
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.decoding = "async";
+  img.onload = scheduleDraw;
+  img.onerror = scheduleDraw;
+  img.src = src;
+  cache.set(src, img);
+  return img;
 }
 
 /** 啟動載入（不等待），常用於 UI 想先暖 cache */
 export function prime(src: string) {
-  if (cache.has(src)) return;
+  if (!src) return;
+
+  const existing = cache.get(src);
+  if (existing) {
+    if (!existing.complete) {
+      existing.onload = scheduleDraw;
+      existing.onerror = scheduleDraw;
+    }
+    return;
+  }
+
   const img = new Image();
   img.crossOrigin = "anonymous";
+  (img as any).decoding = "async";
+  img.onload = scheduleDraw;
+  img.onerror = scheduleDraw;
   img.src = src;
   cache.set(src, img);
 }
