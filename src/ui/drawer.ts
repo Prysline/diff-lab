@@ -17,7 +17,7 @@ function pick<T extends HTMLElement>(...ids: string[]): T | null {
 }
 
 // --- 型別 ---
-type Mode = "layerBind" | "variantAttach";
+type Mode = "layerBind" | "variantBind" | "variantAttach";
 type Payload = { layerId?: string; variantId?: string };
 
 type InitOpts = {
@@ -73,6 +73,8 @@ export function initDrawer(opts: InitOpts) {
   $search?.addEventListener("input", () => {
     if (MODE === "layerBind" && PAYLOAD?.layerId)
       renderLayerBind(PAYLOAD.layerId);
+    if (MODE === "variantBind" && PAYLOAD?.variantId)
+      renderVariantBind(PAYLOAD.variantId);
     if (MODE === "variantAttach" && PAYLOAD?.variantId)
       renderVariantAttach(PAYLOAD.variantId);
   });
@@ -91,6 +93,8 @@ export function openDrawer(mode: Mode, payload: Payload) {
   if ($overlay) $overlay.style.display = "block";
 
   if (mode === "layerBind" && payload.layerId) renderLayerBind(payload.layerId);
+  if (mode === "variantBind" && payload.variantId)
+    renderVariantBind(payload.variantId);
   if (mode === "variantAttach" && payload.variantId)
     renderVariantAttach(payload.variantId);
 }
@@ -123,6 +127,119 @@ function ensureModelShape() {
   _project.variants.forEach((v) => {
     if (!Array.isArray(v.boundLayers)) v.boundLayers = [];
     if (!Array.isArray(v.attachments)) v.attachments = [];
+  });
+}
+
+// ---- variantBind：從變體視角管理 boundLayers ----
+function renderVariantBind(variantId: string) {
+  const v = _project.variants.find((x) => x.id === variantId);
+  if (!v) return;
+  const owner = _project.parts.find((p) => p.variants.includes(variantId));
+
+  $title.textContent = `綁定圖層：${v.name}`;
+  $subtitle.textContent = `部件：${owner ? owner.name : "-"} / 類型：${typeLabel(
+    v.type
+  )}`;
+  $tools.innerHTML = `<button class="btn danger" id="vbClear">清除全部綁定</button>`;
+
+  const q = ($search?.value || "").trim().toLowerCase();
+  const wrap = document.createElement("div");
+  wrap.style.display = "grid";
+  wrap.style.gap = "10px";
+
+  // 已綁定清單
+  const boundBox = document.createElement("div");
+  boundBox.style.border = "1px solid #2a3342";
+  boundBox.style.borderRadius = "8px";
+  boundBox.innerHTML = `<div class="row" style="padding:8px 10px; background:#141922">
+    <strong>已綁定圖層</strong> <span class="mini">${v.boundLayers.length} 項</span>
+  </div>`;
+  const boundList = document.createElement("div");
+  boundList.style.padding = "8px 10px";
+  boundList.style.display = "grid";
+  boundList.style.gap = "6px";
+
+  v.boundLayers.forEach((lid, idx) => {
+    const L = _project.layers.find((x) => x.id === lid);
+    const row = document.createElement("div");
+    row.className = "row-just";
+    const info = document.createElement("span");
+    info.innerHTML = `${
+      L?.group ? `<span class="chip2">${L.group}</span> ` : ""
+    }${L ? L.name : lid} <span class="mini">z:${L?.zIndex ?? 0}</span>`;
+    const del = document.createElement("button");
+    del.className = "btn danger";
+    del.textContent = "移除";
+    del.onclick = () => {
+      v.boundLayers.splice(idx, 1);
+      persist();
+      applySelectionsToLayers(_project);
+      refreshLayers();
+      redraw();
+      refreshParts();
+      renderVariantBind(variantId);
+    };
+    row.append(info, del);
+    boundList.appendChild(row);
+  });
+  boundBox.appendChild(boundList);
+  wrap.appendChild(boundBox);
+
+  // 可綁清單
+  const availBox = document.createElement("div");
+  availBox.style.border = "1px solid #2a3342";
+  availBox.style.borderRadius = "8px";
+  availBox.innerHTML = `<div class="row" style="padding:8px 10px; background:#141922"><strong>加入綁定</strong></div>`;
+  const availList = document.createElement("div");
+  availList.style.padding = "8px 10px";
+  availList.style.display = "grid";
+  availList.style.gap = "6px";
+
+  _project.layers
+    .filter((L) => {
+      const text = `${L.group || ""}/${L.name || ""}`.toLowerCase();
+      return q ? text.includes(q) : true;
+    })
+    .forEach((L) => {
+      const already = v.boundLayers.includes(L.id);
+      const row = document.createElement("div");
+      row.className = "row-just";
+      row.innerHTML = `<span>${
+        L.group ? `<span class="chip2">${L.group}</span> ` : ""
+      }${L.name} <span class="mini">z:${L.zIndex ?? 0}</span></span>`;
+      const btn = document.createElement("button");
+      btn.className = "btn";
+      btn.textContent = already ? "已綁定" : "加入";
+      btn.disabled = already;
+      btn.onclick = () => {
+        if (!v.boundLayers.includes(L.id)) v.boundLayers.push(L.id);
+        persist();
+        applySelectionsToLayers(_project);
+        refreshLayers();
+        redraw();
+        refreshParts();
+        renderVariantBind(variantId);
+      };
+      row.appendChild(btn);
+      availList.appendChild(row);
+    });
+
+  availBox.appendChild(availList);
+  wrap.appendChild(availBox);
+
+  $body.innerHTML = "";
+  $body.appendChild(wrap);
+
+  const clearBtn = document.getElementById("vbClear");
+  clearBtn?.addEventListener("click", () => {
+    if (!confirm("確定清除所有綁定圖層？")) return;
+    v.boundLayers = [];
+    persist();
+    applySelectionsToLayers(_project);
+    refreshLayers();
+    redraw();
+    refreshParts();
+    renderVariantBind(variantId);
   });
 }
 

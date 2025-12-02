@@ -146,10 +146,21 @@ export function renderPartEditor(
       stat.textContent = `綁定圖層：${variant.boundLayers?.length ?? 0}`;
 
       // 管理綁定（開 Drawer 或其他 UI）
-      const manageBtn = document.createElement("button");
-      manageBtn.className = "btn";
-      manageBtn.textContent = "管理變體差分";
-      manageBtn.onclick = () => {
+      const manageBindBtn = document.createElement("button");
+      manageBindBtn.className = "btn";
+      manageBindBtn.textContent = "綁定圖層";
+      manageBindBtn.onclick = () => {
+        bus.emit("OPEN_DRAWER", {
+          kind: "variantBind",
+          partId: part.id,
+          variantId: variant.id,
+        });
+      };
+      // 管理差分附件
+      const manageAttachBtn = document.createElement("button");
+      manageAttachBtn.className = "btn";
+      manageAttachBtn.textContent = "管理差分";
+      manageAttachBtn.onclick = () => {
         bus.emit("OPEN_DRAWER", {
           kind: "variantAttach",
           partId: part.id,
@@ -189,8 +200,8 @@ export function renderPartEditor(
       info.append(idTag, nameWrap, stat)
 
       const buttons = document.createElement("div");
-      buttons.classList.add("grid-2");
-      buttons.append(manageBtn, delBtn);
+      buttons.classList.add("grid-3");
+      buttons.append(manageBindBtn, manageAttachBtn, delBtn);
 
       row.append(info, buttons);
       // row.append(idTag, nameWrap, stat, manageBtn, delBtn);

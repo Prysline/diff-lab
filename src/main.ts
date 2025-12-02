@@ -351,6 +351,7 @@ function subscribeBus() {
   });
   bus.on("OPEN_DRAWER", ({ kind, variantId, layerId }) => {
     if (kind === "variantAttach" && variantId) openDrawer("variantAttach", { variantId });
+    if (kind === "variantBind" && variantId) openDrawer("variantBind", { variantId });
     if (kind === "layerBind" && layerId) openDrawer("layerBind", { layerId });
   });
 
