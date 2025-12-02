@@ -349,10 +349,19 @@ function subscribeBus() {
     renderPartList(partListEl, project);
     persist();
   });
-  bus.on("OPEN_DRAWER", ({ kind, variantId, layerId }) => {
+  bus.on("VARIANT_ADDED", ({ partId }) => {
+    renderPartList(partListEl, project);
+    const editorEl = $("partEditor") as HTMLElement;
+    if (editorEl && !editorEl.classList.contains("hidden")) {
+      renderPartEditor(editorEl, project, partId);
+    }
+    persist();
+  });
+  bus.on("OPEN_DRAWER", ({ kind, variantId, layerId, partId }) => {
     if (kind === "variantAttach" && variantId) openDrawer("variantAttach", { variantId });
     if (kind === "variantBind" && variantId) openDrawer("variantBind", { variantId });
     if (kind === "layerBind" && layerId) openDrawer("layerBind", { layerId });
+    if (kind === "variantQuickCreate" && partId) openDrawer("variantQuickCreate", { partId });
   });
 
   // 圖層

@@ -3,6 +3,8 @@ import { Project, Variant, AttachmentRef, Layer } from "../types/models";
 import { saveToStorage } from "../state/storage";
 import { draw } from "../draw/compositor";
 import { applySelectionsToLayers } from "../core/applySelections";
+import { addVariant, createVariant } from "./parts/variants";
+import { bus } from "../lib/bus";
 
 // --- DOM helpers ---
 function $(id: string) {
@@ -17,8 +19,8 @@ function pick<T extends HTMLElement>(...ids: string[]): T | null {
 }
 
 // --- 型別 ---
-type Mode = "layerBind" | "variantBind" | "variantAttach";
-type Payload = { layerId?: string; variantId?: string };
+type Mode = "layerBind" | "variantBind" | "variantAttach" | "variantQuickCreate";
+type Payload = { layerId?: string; variantId?: string; partId?: string };
 
 type InitOpts = {
   project: Project;
@@ -77,6 +79,8 @@ export function initDrawer(opts: InitOpts) {
       renderVariantBind(PAYLOAD.variantId);
     if (MODE === "variantAttach" && PAYLOAD?.variantId)
       renderVariantAttach(PAYLOAD.variantId);
+    if (MODE === "variantQuickCreate" && PAYLOAD?.partId)
+      renderVariantQuickCreate(PAYLOAD.partId);
   });
 
   // 對外 API（維持相容）
@@ -97,6 +101,8 @@ export function openDrawer(mode: Mode, payload: Payload) {
     renderVariantBind(payload.variantId);
   if (mode === "variantAttach" && payload.variantId)
     renderVariantAttach(payload.variantId);
+  if (mode === "variantQuickCreate" && payload.partId)
+    renderVariantQuickCreate(payload.partId);
 }
 
 export function closeDrawer() {
@@ -137,9 +143,10 @@ function renderVariantBind(variantId: string) {
   const owner = _project.parts.find((p) => p.variants.includes(variantId));
 
   $title.textContent = `綁定圖層：${v.name}`;
-  $subtitle.textContent = `部件：${owner ? owner.name : "-"} / 類型：${typeLabel(
-    v.type
-  )}`;
+  const typeInfo = v.type !== "custom" ? ` / 類型：${typeLabel(v.type)}` : "";
+  $subtitle.textContent = `部件：${owner ? owner.name : "-"}${
+    owner ? `（${owner.mode === "multi" ? "複選" : "單選"}）` : ""
+  }${typeInfo}`;
   $tools.innerHTML = `<button class="btn danger" id="vbClear">清除全部綁定</button>`;
 
   const q = ($search?.value || "").trim().toLowerCase();
@@ -243,6 +250,82 @@ function renderVariantBind(variantId: string) {
   });
 }
 
+// ---- variantQuickCreate：從圖層快速產生變體並綁定 ----
+function renderVariantQuickCreate(partId: string) {
+  const part = _project.parts.find((p) => p.id === partId);
+  if (!part) return;
+
+  $title.textContent = `從圖層建立變體：${part.name}`;
+  $subtitle.textContent = `已有變體：${part.variants.length}`;
+  $tools.innerHTML = ``;
+
+  const q = ($search?.value || "").trim().toLowerCase();
+
+  const wrap = document.createElement("div");
+  wrap.style.display = "grid";
+  wrap.style.gap = "10px";
+
+  const list = document.createElement("div");
+  list.style.border = "1px solid #2a3342";
+  list.style.borderRadius = "8px";
+  list.innerHTML = `<div class="row" style="padding:8px 10px; background:#141922"><strong>選擇圖層建立新變體</strong></div>`;
+
+  const inner = document.createElement("div");
+  inner.style.padding = "8px 10px";
+  inner.style.display = "grid";
+  inner.style.gap = "6px";
+
+  // 將層依群組/名稱排序，並可搜尋
+  const layers = [..._project.layers].sort(
+    (a, b) => (a.zIndex ?? 0) - (b.zIndex ?? 0)
+  );
+
+  layers.forEach((L) => {
+    const text = `${L.group || ""}/${L.name || ""}`.toLowerCase();
+    if (q && !text.includes(q)) return;
+
+    const exists = part.variants.some((vid) => {
+      const v = _project.variants.find((x) => x.id === vid);
+      return v?.boundLayers?.includes(L.id);
+    });
+
+    const row = document.createElement("div");
+    row.className = "row-just";
+    row.innerHTML = `<span>${
+      L.group ? `<span class="chip2">${L.group}</span> ` : ""
+    }${L.name} <span class="mini">z:${L.zIndex ?? 0}</span></span>`;
+
+    const btn = document.createElement("button");
+    btn.className = "btn";
+    btn.textContent = exists ? "已建立" : "建立變體";
+    btn.disabled = exists;
+    btn.onclick = () => {
+      // 建立變體並綁定此圖層
+      const variant = createVariant(_project);
+      variant.name = L.name || "新變體";
+      variant.boundLayers = [L.id];
+      addVariant(_project, variant);
+      part.variants.push(variant.id);
+      persist();
+      refreshParts();
+      refreshLayers();
+      redraw();
+      bus.emit("VARIANT_ADDED", { partId: part.id, variantId: variant.id });
+      // 重繪列表以更新已建立狀態
+      renderVariantQuickCreate(partId);
+    };
+
+    row.appendChild(btn);
+    inner.appendChild(row);
+  });
+
+  list.appendChild(inner);
+  wrap.appendChild(list);
+
+  $body.innerHTML = "";
+  $body.appendChild(wrap);
+}
+
 // ---- layerBind：把「某圖層」綁到「一群變體」 ----
 function renderLayerBind(layerId: string) {
   const L = _project.layers.find((x) => x.id === layerId);
@@ -338,9 +421,13 @@ function renderLayerBind(layerId: string) {
 function renderVariantAttach(variantId: string) {
   const v = _project.variants.find((x) => x.id === variantId);
   if (!v) return;
+  const owner = _project.parts.find((p) => p.variants.includes(variantId));
 
   $title.textContent = `附屬差分：${v.name}`;
-  $subtitle.textContent = `類型：${typeLabel(v.type)}`;
+  const typeInfo = v.type !== "custom" ? ` / 類型：${typeLabel(v.type)}` : "";
+  $subtitle.textContent = `部件：${owner ? owner.name : "-"}${
+    owner ? `（${owner.mode === "multi" ? "複選" : "單選"}）` : ""
+  }${typeInfo}`;
   $tools.innerHTML = `<button class="btn danger" id="vaClear">移除全部</button>`;
 
   const q = ($search?.value || "").trim().toLowerCase();

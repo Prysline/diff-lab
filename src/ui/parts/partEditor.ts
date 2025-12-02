@@ -48,6 +48,7 @@ export function renderPartEditor(
 
       <div>
         <button class="btn" data-act="opt-add">新增選項</button>
+        <button class="btn" data-act="opt-quick-create">從圖層建立</button>
         <button class="btn" data-act="close">關閉</button>
       </div>
 
@@ -106,6 +107,11 @@ export function renderPartEditor(
     saveToStorage(project);
     renderOptionsList();
     bus.emit("VARIANT_ADDED", { partId: part.id, variantId: variant.id });
+  };
+  // 從圖層快速建立變體
+  const $quickCreate = box.querySelector<HTMLButtonElement>('[data-act="opt-quick-create"]')!;
+  $quickCreate.onclick = () => {
+    bus.emit("OPEN_DRAWER", { kind: "variantQuickCreate", partId: part.id });
   };
 
   // 選項清單
