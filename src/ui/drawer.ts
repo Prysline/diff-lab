@@ -131,19 +131,22 @@ function renderLayerBind(layerId: string) {
   const L = _project.layers.find((x) => x.id === layerId);
   if (!L) return;
 
-  $title.textContent = `綁定變體：${L.name || L.id}`;
+  $title.textContent = `綁定圖層：${L.name || L.id}`;
   $subtitle.textContent = `z:${L.zIndex ?? 0} / 群組:${L.group || "未分組"}`;
   $tools.innerHTML = `<button class="btn danger" id="lbClear">清除全部綁定</button>`;
 
   const q = ($search?.value || "").trim().toLowerCase();
 
-  // 依 variant.type 分組顯示
-  const groups = groupVariantsByType(_project.variants);
-
   const box = document.createElement("div");
   box.className = "drawer-list";
 
-  for (const [type, items] of groups) {
+  // 依部件分組顯示，方便從圖層回看部件/變體
+  for (const part of _project.parts) {
+    const items = part.variants
+      .map((vid) => _project.variants.find((v) => v.id === vid))
+      .filter((v): v is Variant => !!v);
+    if (!items.length) continue;
+
     const shell = document.createElement("div");
     shell.style.border = "1px solid #2a3342";
     shell.style.borderRadius = "8px";
@@ -156,11 +159,9 @@ function renderLayerBind(layerId: string) {
     const activeCount = items.filter((v) =>
       v.boundLayers.includes(layerId)
     ).length;
-    hd.innerHTML = `<div><strong>${typeLabel(
-      type
-    )}</strong></div><div class="mini">已綁 ${activeCount}/${
-      items.length
-    }</div>`;
+    hd.innerHTML = `<div><strong>${part.name}</strong> <span class="pill">${
+      part.mode === "single" ? "單選" : "複選"
+    }</span></div><div class="mini">已綁 ${activeCount}/${items.length}</div>`;
     shell.appendChild(hd);
 
     const inner = document.createElement("div");
@@ -169,7 +170,7 @@ function renderLayerBind(layerId: string) {
     inner.style.gap = "6px";
 
     items.forEach((v) => {
-      const text = `${v.name}`.toLowerCase();
+      const text = `${part.name}/${v.name}`.toLowerCase();
       if (q && !text.includes(q)) return;
 
       const row = document.createElement("label");

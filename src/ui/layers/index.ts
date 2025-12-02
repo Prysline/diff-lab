@@ -14,6 +14,7 @@ import {
 import { saveToStorage } from "../../state/storage";
 import { draw } from "../../draw/compositor";
 import { deleteLayer } from "../../core/deleteLayer";
+import { bus } from "../../lib/bus";
 
 let _project: Project;
 let _ctx: CanvasRenderingContext2D;
@@ -198,9 +199,7 @@ export function renderLayers(project: Project) {
         onRedraw: () => draw(project, _ctx),
         onRerender: () => renderLayers(project),
         openBindDrawer: (layerId) => {
-          // 這裡保留開抽屜的掛點，你若有 Drawer 模組請替換
-          // bus.emit("OPEN_DRAWER", { kind: "layerBind", layerId })
-          console.debug("[bind] open drawer for layer:", layerId);
+          bus.emit("OPEN_DRAWER", { kind: "layerBind", layerId });
         },
       });
       panel.appendChild(rowEl);

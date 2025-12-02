@@ -6,7 +6,7 @@ import { renderPartList, renderParts } from "./ui/parts/parts";
 import { renderVariants } from "./ui/parts/variants";
 import { initMasksUI, renderMasks } from "./ui/masks";
 import { initPresetsUI, renderPresets } from "./ui/presets";
-import { initDrawer } from "./ui/drawer";
+import { initDrawer, openDrawer } from "./ui/drawer";
 // Layers（若你已完成拆分）
 import { initLayersUI, renderLayers } from "./ui/layers";
 
@@ -344,6 +344,14 @@ function subscribeBus() {
   bus.on("PART_EDIT_OPENED", ({ partId }) => {
     ($("partEditor") as HTMLElement).classList.remove("hidden");
     renderPartEditor($("partEditor") as HTMLElement, project, partId);
+  });
+  bus.on("VARIANT_UPDATED", () => {
+    renderPartList(partListEl, project);
+    persist();
+  });
+  bus.on("OPEN_DRAWER", ({ kind, variantId, layerId }) => {
+    if (kind === "variantAttach" && variantId) openDrawer("variantAttach", { variantId });
+    if (kind === "layerBind" && layerId) openDrawer("layerBind", { layerId });
   });
 
   // 圖層

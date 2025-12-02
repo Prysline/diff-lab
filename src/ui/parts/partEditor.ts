@@ -131,6 +131,13 @@ export function renderPartEditor(
         updateVariant(project, variantId, { name: variant.name });
         saveToStorage(project);
       };
+      // 失焦時通知其他 UI 更新列表顯示
+      $name.onblur = () => {
+        bus.emit("VARIANT_UPDATED", {
+          variantId: variant.id,
+          patch: { name: variant.name },
+        });
+      };
       nameWrap.appendChild($name);
 
       // 顯示圖層綁定數量
@@ -141,10 +148,10 @@ export function renderPartEditor(
       // 管理綁定（開 Drawer 或其他 UI）
       const manageBtn = document.createElement("button");
       manageBtn.className = "btn";
-      manageBtn.textContent = "管理綁定圖層";
+      manageBtn.textContent = "管理變體差分";
       manageBtn.onclick = () => {
         bus.emit("OPEN_DRAWER", {
-          kind: "part-option-bind-layers",
+          kind: "variantAttach",
           partId: part.id,
           variantId: variant.id,
         });
