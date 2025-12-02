@@ -38,7 +38,7 @@ body {
 
 .app {
     display: grid;
-    grid-template-columns: 1fr 2fr;
+    grid-template-columns: 0.6fr 2fr;
     gap: 12px;
     height: 100vh;
     padding: 12px;
@@ -109,7 +109,7 @@ input[type="range"] {
 /* 右側：控制面板（佔 2/3） */
 .col-right {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 0.8fr 1fr;
     gap: 12px;
     height: 98vh;
 }
@@ -167,6 +167,25 @@ input[type="range"] {
     align-items: center;
 }
 
+.row.space-between {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+}
+
+.row+.row {
+    border-top: 1px dashed #2a3342;
+    padding-top: 4px;
+}
+
+.list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 0;
+    border-top: 1px dashed #2a3342;
+}
+
 .btn {
     padding: 6px 10px;
     border-radius: 6px;
@@ -220,12 +239,6 @@ input[type="range"] {
     background: #1a1a20;
 }
 
-.part-item>.row {
-    display: flex;
-    width: 100%;
-    justify-content: space-between;
-}
-
 .part-item>.row-left {
     display: flex;
     width: 100%;
@@ -272,6 +285,16 @@ input[type="range"] {
     overflow: auto;
 }
 
+.part-editor .list .row {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 8px;
+}
+
+.part-editor .list .row input {
+    width: 100%;
+}
+
 .hidden {
     display: none !important;
 }
@@ -311,12 +334,6 @@ input[type="range"] {
     background: #0d2832;
     border-color: #174351;
     color: #b6f7ff
-}
-
-.list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px
 }
 
 .layer-row {
@@ -366,13 +383,15 @@ input[type="range"] {
 .grid-2 {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px
+    gap: 8px;
+    align-items: center;
 }
 
 .grid-3 {
     display: grid;
     grid-template-columns: 1fr 1fr 1fr;
-    gap: 8px
+    gap: 8px;
+    align-items: center;
 }
 
 .separator {
@@ -467,6 +486,7 @@ input[type="range"] {
 
 .row-just {
     display: flex;
+    width: 100%;
     align-items: center;
     justify-content: space-between;
     gap: 8px

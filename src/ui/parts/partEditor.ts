@@ -1,7 +1,7 @@
 import { Project } from "../../types/models";
 import { bus } from "../../lib/bus";
 import { saveToStorage } from "../../state/storage";
-import { createVariant, deleteVariant, updateVariant } from "../parts/variants";
+import { addVariant, createVariant, deleteVariant, updateVariant } from "../parts/variants";
 
 /**
  * 右側「單一部件編輯器」
@@ -29,29 +29,30 @@ export function renderPartEditor(
   box.style.marginBottom = "8px";
 
   box.innerHTML = `
-    <div class="row" style="gap:8px; flex-wrap:wrap">
-      <strong>編輯：${part.name}</strong>
-      <label>名稱 <input type="text" value="${part.name}" data-act="pname"></label>
-      <label>型態
-        <select data-act="pmode">
-          <option value="single" ${
-            part.mode === "single" ? "selected" : ""
-          }>單選</option>
-          <option value="multi"  ${
-            part.mode === "multi" ? "selected" : ""
-          }>複選</option>
-        </select>
-      </label>
-      <button class="btn" data-act="close">關閉</button>
-      <span class="mini">Part ID: ${part.id}</span>
-    </div>
+    <div class="row-just" style="gap:8px; flex-wrap:wrap; padding:8px 0">
+      <div class="row">
+        <strong>編輯：</strong>
+        <input type="text" value="${part.name}" data-act="pname">
+        <label>型態：
+          <select data-act="pmode">
+            <option value="single" ${
+              part.mode === "single" ? "selected" : ""
+            }>單選</option>
+            <option value="multi"  ${
+              part.mode === "multi" ? "selected" : ""
+            }>複選</option>
+          </select>
+        </label>
+        <span class="mini">Part ID: ${part.id}</span>
+      </div>
 
-    <div class="row" style="gap:8px; flex-wrap:wrap">
-      <strong class="mini">選項</strong>
-      <button class="btn" data-act="opt-add">新增選項</button>
-    </div>
+      <div>
+        <button class="btn" data-act="opt-add">新增選項</button>
+        <button class="btn" data-act="close">關閉</button>
+      </div>
 
-    <div data-act="opt-list"></div>
+    </div>
+    <div class="list" data-act="opt-list"></div>
   `;
 
   // 綁定：名稱
@@ -100,9 +101,11 @@ export function renderPartEditor(
   const $addOpt = box.querySelector<HTMLButtonElement>('[data-act="opt-add"]')!;
   $addOpt.onclick = () => {
     const variant = createVariant(project);
+    addVariant(project, variant);
     part.variants.push(variant.id);
     saveToStorage(project);
     renderOptionsList();
+    bus.emit("VARIANT_ADDED", { partId: part.id, variantId: variant.id });
   };
 
   // 選項清單
@@ -115,12 +118,11 @@ export function renderPartEditor(
       if (!variant) continue;
       const row = document.createElement("div");
       row.className = "row";
-      row.style.flexWrap = "wrap";
+      row.classList.add("space-between");
       row.style.gap = "8px";
 
       // 文字輸入（改名）
       const nameWrap = document.createElement("label");
-      nameWrap.textContent = "名稱 ";
       const $name = document.createElement("input");
       $name.type = "text";
       $name.value = variant.name;
@@ -150,18 +152,20 @@ export function renderPartEditor(
 
       // 刪除選項
       const delBtn = document.createElement("button");
-      delBtn.className = "btn danger";
-      delBtn.textContent = "刪除此選項";
+      delBtn.className = "btn btn-danger";
+      delBtn.textContent = "刪除";
       delBtn.onclick = () => {
         if (!confirm(`刪除選項「${variant.name}」？`)) return;
         // 從部件移除
-        part.variants = part.variants.filter(vid => vid !== variant.id);
+        part.variants = part.variants.filter((vid) => vid !== variant.id);
         // 清理 selections
         const current = project.selections.parts?.[part.id];
         if (typeof current === "string" && current === variant.id) {
           project.selections.parts[part.id] = [];
         } else if (Array.isArray(current)) {
-          project.selections.parts[part.id] = current.filter((x) => x !== variant.id);
+          project.selections.parts[part.id] = current.filter(
+            (x) => x !== variant.id
+          );
         }
         saveToStorage(project);
         deleteVariant(project, variant.id);
@@ -173,7 +177,16 @@ export function renderPartEditor(
       idTag.className = "mini";
       idTag.textContent = `Variant ID: ${variant.id}`;
 
-      row.append(idTag, nameWrap, stat, manageBtn, delBtn);
+      const info = document.createElement("div");
+      info.classList.add("grid-3");
+      info.append(idTag, nameWrap, stat)
+
+      const buttons = document.createElement("div");
+      buttons.classList.add("grid-2");
+      buttons.append(manageBtn, delBtn);
+
+      row.append(info, buttons);
+      // row.append(idTag, nameWrap, stat, manageBtn, delBtn);
       $optList.appendChild(row);
     }
   };

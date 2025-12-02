@@ -307,6 +307,18 @@ function subscribeBus() {
     renderPartList(partListEl, project);
     redraw();
   });
+  bus.on("PART_UPDATED", ({ patch }) => {
+    if (patch.name || patch.mode) renderPartList(partListEl, project);
+    if (patch.mode) {
+      applySelectionsToLayers(project);
+      persist();
+      renderLayers(project);
+      redraw();
+    }
+  });
+  bus.on("VARIANT_ADDED", ({ partId, variantId }) => {
+    renderPartList(partListEl, project);
+  });
   bus.on("VARIANT_TOGGLED", () => {
     applySelectionsToLayers(project);
     persist();

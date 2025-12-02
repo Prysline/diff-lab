@@ -58,7 +58,7 @@ export function renderPartList(el: HTMLElement, project: Project) {
 
     // 標題列：名稱 + 模式 + 編輯 / 刪除
     const title = document.createElement("div");
-    title.className = "row";
+    title.className = "row-just";
 
     const left = document.createElement("span");
     left.innerHTML = `<strong>${part.name}</strong> <span class="pill">${
