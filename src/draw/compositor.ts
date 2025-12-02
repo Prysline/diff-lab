@@ -4,8 +4,15 @@ import { getImageCache } from "../lib/imageCache";
 
 /** 主渲染：依序繪製所有圖層 */
 export function draw(project: Project, ctx: CanvasRenderingContext2D) {
-  const { width, height, background } = project.canvas;
+  const { width, height, background, mirrorX } = project.canvas;
+  // 重設 transform，避免累積
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, width, height);
+  if (mirrorX) {
+    ctx.translate(width, 0);
+    ctx.scale(-1, 1);
+  }
 
   if (background === "black") {
     ctx.fillStyle = "#000";
@@ -104,6 +111,7 @@ export function draw(project: Project, ctx: CanvasRenderingContext2D) {
   }
 
   ctx.globalCompositeOperation = "source-over";
+  ctx.restore();
 }
 
 /** 群組遮罩組合 */

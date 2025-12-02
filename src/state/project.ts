@@ -15,7 +15,7 @@ import { uid } from "../lib/id";
 import { VARIANT_TYPES } from "../constants";
 
 export function defaultCanvas(): CanvasConfig {
-  return { width: 512, height: 512, scale: 1, background: "checker" };
+  return { width: 512, height: 512, scale: 1, background: "checker", mirrorX: false };
 }
 
 export function emptyProject(name = "Demo Project"): Project {
@@ -201,6 +201,7 @@ export function migrate(input: any): Project {
     height: src.canvas?.height ?? 512,
     scale: typeof src.canvas?.scale === "number" ? src.canvas.scale : 1,
     background: src.canvas?.background ?? "checker",
+    mirrorX: !!src.canvas?.mirrorX,
   };
 
   /* ------- parts：type→mode，保留 variants[] ------- */
@@ -371,6 +372,7 @@ export function migrate(input: any): Project {
             typeof preset.exportNameTemplate === "string"
               ? preset.exportNameTemplate
               : undefined,
+          mirrorX: typeof preset.mirrorX === "boolean" ? preset.mirrorX : undefined,
         };
       })
     : [];

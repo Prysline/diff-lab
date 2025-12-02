@@ -33,6 +33,7 @@ export interface CanvasConfig {
   height: number;
   scale: number; // 僅影響預覽縮放，不改輸出解析度
   background: "checker" | "black" | "white";
+  mirrorX?: boolean; // 左右鏡射
 }
 
 export interface ProjectMeta {
@@ -138,4 +139,5 @@ export interface Preset {
   selections: SelectionSnapshot;
   layerOverrides?: LayerOverride[];
   exportNameTemplate?: string; // 覆寫全域模板
+  mirrorX?: boolean; // canvas 左右鏡射狀態
 }

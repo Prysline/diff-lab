@@ -33,13 +33,23 @@ export function captureCurrentAsPreset(project: Project, name: string): Preset {
   const id = `preset_${Math.random().toString(36).slice(2, 8)}`;
   const selections = cloneSelections(project.selections);
   const layerOverrides = captureLayerOverrides(project);
-  return { id, name, selections, layerOverrides };
+  return {
+    id,
+    name,
+    selections,
+    layerOverrides,
+    mirrorX: !!project.canvas.mirrorX,
+  };
 }
 
 /** 將指定 Preset 套用到 project（不處理 UI、僅資料），並呼叫 applySelectionsToLayers */
 export function applyPreset(project: Project, preset: Preset) {
   // 1) 恢復選取狀態
   project.selections = cloneSelections(preset.selections);
+  // 1.1) Canvas 鏡射
+  if (typeof preset.mirrorX === "boolean") {
+    project.canvas.mirrorX = preset.mirrorX;
+  }
 
   // 2) 覆寫圖層參數
   const byId = new Map(project.layers.map((L) => [L.id, L]));

@@ -145,6 +145,24 @@ function initCanvasAndToolbar() {
   const inputH = $("canvasHeight") as HTMLInputElement;
   const applySizeBtn = $("applyCanvasSize") as HTMLButtonElement;
 
+  // 依當前畫布尺寸自動選取預設，若無則顯示 custom 並帶入值
+  const syncCanvasSizeUI = () => {
+    const key = `${project.canvas.width}x${project.canvas.height}`;
+    const hit =
+      sizePreset &&
+      Array.from(sizePreset.options).find((opt) => opt.value === key);
+    if (hit) {
+      sizePreset.value = key;
+      if (customSizeWrap) customSizeWrap.style.display = "none";
+    } else {
+      sizePreset.value = "custom";
+      if (customSizeWrap) customSizeWrap.style.display = "inline-block";
+      if (inputW) inputW.value = String(project.canvas.width);
+      if (inputH) inputH.value = String(project.canvas.height);
+    }
+  };
+  syncCanvasSizeUI();
+
   sizePreset.onchange = () => {
     if (sizePreset.value === "custom") {
       customSizeWrap.style.display = "inline-block";
@@ -157,6 +175,7 @@ function initCanvasAndToolbar() {
     ensureCanvasSizeFromProject();
     persist();
     redraw();
+    syncCanvasSizeUI();
   };
 
   applySizeBtn.onclick = () => {
@@ -165,6 +184,7 @@ function initCanvasAndToolbar() {
     ensureCanvasSizeFromProject();
     persist();
     redraw();
+    syncCanvasSizeUI();
   };
 
   const zoom = $("previewZoom") as HTMLInputElement;
@@ -177,6 +197,19 @@ function initCanvasAndToolbar() {
     persist();
     redraw();
   };
+  const toggleMirror = $("toggleMirrorX") as HTMLButtonElement;
+  if (toggleMirror) {
+    const syncMirrorLabel = () => {
+      toggleMirror.textContent = project.canvas.mirrorX ? "鏡射：開" : "鏡射：關";
+    };
+    syncMirrorLabel();
+    toggleMirror.onclick = () => {
+      project.canvas.mirrorX = !project.canvas.mirrorX;
+      persist();
+      redraw();
+      syncMirrorLabel();
+    };
+  }
 
   // 匯出單張
   const exportPNG = $("exportSingle") as HTMLButtonElement;

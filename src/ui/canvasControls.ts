@@ -48,12 +48,28 @@ export function initCanvasControls(
   const $zoomLabel = pick<HTMLElement>("previewZoomLabel", "zoomLabel");
   const $viewport = pick<HTMLElement>("previewViewport", "previewWrap");
   const $toggleBG = pick<HTMLButtonElement>("toggleBackground", "toggleBG");
+  const $toggleMirror = pick<HTMLButtonElement>("toggleMirrorX", "mirrorX");
 
   // 初始：套用目前 canvas 尺寸到 DOM
   ensureCanvasSizeDom(canvas, project);
 
   // 尺寸 preset（含 custom）
   if ($sizePreset) {
+    // 初始：若當前尺寸符合選項，就自動選中，否則切 custom 並帶入值
+    const currentKey = `${project.canvas.width}x${project.canvas.height}`;
+    const hit = Array.from($sizePreset.options).find(
+      (opt) => opt.value === currentKey
+    );
+    if (hit) {
+      $sizePreset.value = currentKey;
+      if ($customWrap) $customWrap.style.display = "none";
+    } else {
+      $sizePreset.value = "custom";
+      if ($customWrap) $customWrap.style.display = "inline-block";
+      if ($wInput) $wInput.value = String(project.canvas.width);
+      if ($hInput) $hInput.value = String(project.canvas.height);
+    }
+
     const handler = () => {
       if ($sizePreset.value === "custom") {
         if ($customWrap) $customWrap.style.display = "inline-block";
@@ -67,6 +83,20 @@ export function initCanvasControls(
         ensureCanvasSizeDom(canvas, project);
         opts.onPersist();
         opts.onRedraw();
+        // 若剛好符合預設項，切回該項；否則維持 custom
+        const key = `${w}x${h}`;
+        const match = Array.from($sizePreset.options).find(
+          (opt) => opt.value === key
+        );
+        if (match) {
+          $sizePreset.value = key;
+          if ($customWrap) $customWrap.style.display = "none";
+        } else {
+          $sizePreset.value = "custom";
+          if ($customWrap) $customWrap.style.display = "inline-block";
+          if ($wInput) $wInput.value = String(w);
+          if ($hInput) $hInput.value = String(h);
+        }
       }
     };
     $sizePreset.onchange = handler;
@@ -102,6 +132,19 @@ export function initCanvasControls(
       project.canvas.background = curr === "black" ? "checker" : "black";
       opts.onPersist();
       opts.onRedraw();
+    };
+  }
+  // 左右鏡射
+  if ($toggleMirror) {
+    const sync = () => {
+      $toggleMirror.textContent = project.canvas.mirrorX ? "鏡射：開" : "鏡射：關";
+    };
+    sync();
+    $toggleMirror.onclick = () => {
+      project.canvas.mirrorX = !project.canvas.mirrorX;
+      opts.onPersist();
+      opts.onRedraw();
+      sync();
     };
   }
 

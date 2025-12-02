@@ -20,6 +20,7 @@
             <option value="400x600">半身 400×600</option>
             <option value="400x500">半身 400×500</option>
             <option value="200x200">頭像 200×200</option>
+            <option value="48x48">表符 48x48</option>
             <option value="custom">自訂</option>
           </select>
         </label>
@@ -31,8 +32,11 @@
         <span class="badge-soft">預覽在左側 1/3（頂端對齊）</span>
         <span class="badge-soft">縮放：<span id="previewZoomLabel">100%</span></span>
         <input type="range" id="previewZoom" min="25" max="400" value="100" />
-        <button class="btn" id="toggleBackground">棋盤/純黑</button>
-        <button class="btn" id="exportSingle">匯出 PNG</button>
+        <div>
+          <button class="btn" id="toggleMirrorX"></button>
+          <button class="btn" id="toggleBackground">棋盤/純黑</button>
+          <button class="btn" id="exportSingle">匯出 PNG</button>
+        </div>
       </div>
       <div class="preview-wrap" id="previewViewport">
         <canvas id="canvasPreview" width="800" height="1200"></canvas>
