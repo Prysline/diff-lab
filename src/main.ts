@@ -1,5 +1,6 @@
 // src/main.ts
-import type { AttachmentRef, Layer, Project } from "./types/models";
+import type { Layer, Project } from "./types/models";
+import "bootstrap-icons/font/bootstrap-icons.css";
 
 // UI modules
 import { renderPartList, renderParts } from "./ui/parts/parts";
@@ -38,6 +39,10 @@ const $ = (id: string) => document.getElementById(id);
 let project: Project;
 let canvas: HTMLCanvasElement;
 let canvasContext: CanvasRenderingContext2D;
+const MIN_PREVIEW_ZOOM = 25;
+const MAX_PREVIEW_ZOOM = 400;
+const DEFAULT_PREVIEW_ZOOM = 100;
+let previewZoomPercent = DEFAULT_PREVIEW_ZOOM;
 
 // 集中重繪，給各模組呼叫
 function redraw() {
@@ -61,19 +66,33 @@ function persist() {
 function ensureCanvasSizeFromProject() {
   canvas.width = project.canvas.width;
   canvas.height = project.canvas.height;
+  applyPreviewScale();
   redraw();
 }
 
-function setPreviewZoom(pct: number) {
-  const s = Math.max(0.01, pct / 100);
-  const label = $("previewZoomLabel") as HTMLElement;
-  label.textContent = `${Math.round(pct)}%`;
+function applyPreviewScale() {
+  const scale = previewZoomPercent / 100;
+  canvas.style.width = `${canvas.width * scale}px`;
+  canvas.style.height = `${canvas.height * scale}px`;
+  canvas.style.removeProperty("transform");
+  canvas.style.removeProperty("transform-origin");
+}
 
-  // 預覽容器
+function setPreviewZoom(pct: number, resetScroll = true) {
+  const normalized = Number.isFinite(pct)
+    ? Math.min(MAX_PREVIEW_ZOOM, Math.max(MIN_PREVIEW_ZOOM, Math.round(pct)))
+    : DEFAULT_PREVIEW_ZOOM;
+  previewZoomPercent = normalized;
+
+  const slider = $("previewZoom") as HTMLInputElement | null;
+  const input = $("previewZoomInput") as HTMLInputElement | null;
+  if (slider) slider.value = String(normalized);
+  if (input) input.value = String(normalized);
+
+  applyPreviewScale();
+
   const viewport = $("previewViewport") as HTMLElement;
-  canvas.style.transformOrigin = "top center";
-  canvas.style.transform = `scale(${s})`;
-  viewport.scrollTop = 0; // 維持頂對齊
+  if (resetScroll) viewport.scrollTop = 0;
 }
 
 // ---- 初始化各 UI 模組 ----
@@ -153,10 +172,10 @@ function initCanvasAndToolbar() {
       Array.from(sizePreset.options).find((opt) => opt.value === key);
     if (hit) {
       sizePreset.value = key;
-      if (customSizeWrap) customSizeWrap.style.display = "none";
+      customSizeWrap?.classList.add("is-hidden");
     } else {
       sizePreset.value = "custom";
-      if (customSizeWrap) customSizeWrap.style.display = "inline-block";
+      customSizeWrap?.classList.remove("is-hidden");
       if (inputW) inputW.value = String(project.canvas.width);
       if (inputH) inputH.value = String(project.canvas.height);
     }
@@ -165,10 +184,10 @@ function initCanvasAndToolbar() {
 
   sizePreset.onchange = () => {
     if (sizePreset.value === "custom") {
-      customSizeWrap.style.display = "inline-block";
+      customSizeWrap.classList.remove("is-hidden");
       return;
     }
-    customSizeWrap.style.display = "none";
+    customSizeWrap.classList.add("is-hidden");
     const [w, h] = sizePreset.value.split("x").map((n) => parseInt(n, 10));
     project.canvas.width = w;
     project.canvas.height = h;
@@ -188,7 +207,23 @@ function initCanvasAndToolbar() {
   };
 
   const zoom = $("previewZoom") as HTMLInputElement;
-  zoom.oninput = () => setPreviewZoom(parseInt(zoom.value || "100", 10));
+  const zoomInput = $("previewZoomInput") as HTMLInputElement;
+  const resetZoom = $("resetPreviewZoom") as HTMLButtonElement;
+  zoom.oninput = () => setPreviewZoom(Number(zoom.value));
+  zoomInput.oninput = () => {
+    const value = Number(zoomInput.value);
+    if (value >= MIN_PREVIEW_ZOOM && value <= MAX_PREVIEW_ZOOM) {
+      setPreviewZoom(value);
+    }
+  };
+  zoomInput.onchange = () =>
+    setPreviewZoom(
+      zoomInput.value === "" ? previewZoomPercent : Number(zoomInput.value)
+    );
+  zoomInput.onkeydown = (event) => {
+    if (event.key === "Enter") zoomInput.blur();
+  };
+  resetZoom.onclick = () => setPreviewZoom(DEFAULT_PREVIEW_ZOOM);
 
   const toggleBG = $("toggleBackground") as HTMLButtonElement;
   toggleBG.onclick = () => {
@@ -299,22 +334,18 @@ function initProjectIOButtons() {
 // ---- 小提醒 ----
 function flash(msg: string) {
   const b = document.createElement("div");
+  b.className = "toast";
+  b.setAttribute("role", "status");
   b.textContent = msg;
-  b.style.position = "fixed";
-  b.style.bottom = "12px";
-  b.style.left = "50%";
-  b.style.transform = "translateX(-50%)";
-  b.style.background = "#17222e";
-  b.style.border = "1px solid #2a3342";
-  b.style.padding = "8px 12px";
-  b.style.borderRadius = "10px";
-  b.style.color = "var(--text)";
-  b.style.zIndex = "9999";
   document.body.appendChild(b);
   setTimeout(() => b.remove(), 1200);
 }
 
+let busSubscribed = false;
+
 function subscribeBus() {
+  if (busSubscribed) return;
+  busSubscribed = true;
   const partListEl = $("partsList") as HTMLElement;
 
   // 畫布
@@ -365,10 +396,7 @@ function subscribeBus() {
     renderLayers(project);
     redraw();
   });
-  bus.on("VARIANT_ATTACHMENT_TOGGLED", ({ variantId, attaches}) => {
-    (attaches as AttachmentRef[]).forEach((attachment) => {
-      project.selections.attachments[variantId][attachment.layerId] = attachment.enabled;
-    });
+  bus.on("VARIANT_ATTACHMENT_TOGGLED", () => {
     applySelectionsToLayers(project);
     persist();
     renderLayers(project);
@@ -478,13 +506,14 @@ function subscribeBus() {
 // ---- 進入點 ----
 function bootstrap(skipLoad = false) {
   // 1) 載入/建立 project
-  const TARGET_VERSION = "0.5.0" as const;
+  const TARGET_VERSION = "0.5.1" as const;
 
   const loaded = skipLoad ? null : loadFromStorage();
   const base: Project = skipLoad ? project : loaded ?? emptyProject();
 
   // 若不是目標版就遷移，否則直接使用
   project = base.meta?.version === TARGET_VERSION ? base : migrate(base);
+  applySelectionsToLayers(project);
 
   // 2) 畫布
   canvas = $("canvasPreview") as HTMLCanvasElement;

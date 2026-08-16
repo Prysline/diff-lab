@@ -92,7 +92,7 @@ export function initLayersUI(project: Project, ctx: CanvasRenderingContext2D) {
 }
 
 function syncBulkBar() {
-  if ($bulkBar()) $bulkBar()!.style.display = getBulkMode() ? "" : "none";
+  $bulkBar()?.classList.toggle("is-hidden", !getBulkMode());
   if ($bulkBtn())
     $bulkBtn()!.textContent = `批次選取：${getBulkMode() ? "開" : "關"}`;
 }
@@ -179,7 +179,7 @@ export function renderLayers(project: Project) {
     const caret = folded ? "►" : "▼";
     const visCnt = items.filter((x) => x.visible !== false).length;
     hd.innerHTML = `
-      <strong style="display:flex;align-items:center;gap:6px;">
+      <strong class="group-heading">
         <span>${caret}</span>
         <span>${gName}</span>
         <span class="pill">共 ${items.length}</span>

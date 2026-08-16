@@ -62,20 +62,20 @@ export function initCanvasControls(
     );
     if (hit) {
       $sizePreset.value = currentKey;
-      if ($customWrap) $customWrap.style.display = "none";
+      $customWrap?.classList.add("is-hidden");
     } else {
       $sizePreset.value = "custom";
-      if ($customWrap) $customWrap.style.display = "inline-block";
+      $customWrap?.classList.remove("is-hidden");
       if ($wInput) $wInput.value = String(project.canvas.width);
       if ($hInput) $hInput.value = String(project.canvas.height);
     }
 
     const handler = () => {
       if ($sizePreset.value === "custom") {
-        if ($customWrap) $customWrap.style.display = "inline-block";
+        $customWrap?.classList.remove("is-hidden");
         return;
       }
-      if ($customWrap) $customWrap.style.display = "none";
+      $customWrap?.classList.add("is-hidden");
       const [w, h] = $sizePreset.value.split("x").map((n) => parseInt(n, 10));
       if (!Number.isNaN(w) && !Number.isNaN(h)) {
         project.canvas.width = w;
@@ -90,10 +90,10 @@ export function initCanvasControls(
         );
         if (match) {
           $sizePreset.value = key;
-          if ($customWrap) $customWrap.style.display = "none";
+          $customWrap?.classList.add("is-hidden");
         } else {
           $sizePreset.value = "custom";
-          if ($customWrap) $customWrap.style.display = "inline-block";
+          $customWrap?.classList.remove("is-hidden");
           if ($wInput) $wInput.value = String(w);
           if ($hInput) $hInput.value = String(h);
         }

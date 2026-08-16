@@ -2,7 +2,7 @@ import { PanelPartElements, Part, Project } from "../../types/models";
 import { bus } from "../../lib/bus";
 import { saveToStorage } from "../../state/storage";
 import { uid } from "../../lib/id";
-import { renderVariants } from "./variants";
+import { deleteVariant, renderVariants } from "./variants";
 
 export function renderParts(els: PanelPartElements, project: Project) {
   const { panelEl, toolsRowEl, listEl, partEditorEl } = els;
@@ -41,13 +41,32 @@ function addPart(project: Project, part: Part) {
   project.selections.parts[part.id] = [];
 }
 
-function deletePart(project: Project, partId: string) {
+export function deletePart(project: Project, partId: string) {
+  const removed = project.parts.find((part) => part.id === partId);
+  if (!removed) return;
   project.parts = project.parts.filter((p) => p.id !== partId);
   delete project.selections.parts[partId];
+  for (const preset of project.presets) {
+    delete preset.selections.parts[partId];
+  }
+
+  const stillReferenced = new Set(
+    project.parts.flatMap((part) => part.variants)
+  );
+  for (const variantId of removed.variants) {
+    if (!stillReferenced.has(variantId)) deleteVariant(project, variantId);
+  }
 }
 
 export function renderPartList(el: HTMLElement, project: Project) {
   el.innerHTML = "";
+  if (project.parts.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = "尚未建立部件。新增部件後，即可整理表情與姿勢變體。";
+    el.appendChild(empty);
+    return;
+  }
   const panel = document.createElement("div");
   panel.className = "parts-list";
 

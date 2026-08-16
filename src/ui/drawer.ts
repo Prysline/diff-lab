@@ -158,7 +158,7 @@ function renderVariantBind(variantId: string) {
   const boundBox = document.createElement("div");
   boundBox.style.border = "1px solid #2a3342";
   boundBox.style.borderRadius = "8px";
-  boundBox.innerHTML = `<div class="row" style="padding:8px 10px; background:#141922">
+  boundBox.innerHTML = `<div class="row drawer-section-heading">
     <strong>已綁定圖層</strong> <span class="mini">${v.boundLayers.length} 項</span>
   </div>`;
   const boundList = document.createElement("div");
@@ -196,7 +196,7 @@ function renderVariantBind(variantId: string) {
   const availBox = document.createElement("div");
   availBox.style.border = "1px solid #2a3342";
   availBox.style.borderRadius = "8px";
-  availBox.innerHTML = `<div class="row" style="padding:8px 10px; background:#141922"><strong>加入綁定</strong></div>`;
+  availBox.innerHTML = `<div class="row drawer-section-heading"><strong>加入綁定</strong></div>`;
   const availList = document.createElement("div");
   availList.style.padding = "8px 10px";
   availList.style.display = "grid";
@@ -268,7 +268,7 @@ function renderVariantQuickCreate(partId: string) {
   const list = document.createElement("div");
   list.style.border = "1px solid #2a3342";
   list.style.borderRadius = "8px";
-  list.innerHTML = `<div class="row" style="padding:8px 10px; background:#141922"><strong>選擇圖層建立新變體</strong></div>`;
+  list.innerHTML = `<div class="row drawer-section-heading"><strong>選擇圖層建立新變體</strong></div>`;
 
   const inner = document.createElement("div");
   inner.style.padding = "8px 10px";
@@ -439,7 +439,7 @@ function renderVariantAttach(variantId: string) {
   const attachedBox = document.createElement("div");
   attachedBox.style.border = "1px solid #2a3342";
   attachedBox.style.borderRadius = "8px";
-  attachedBox.innerHTML = `<div class="row" style="padding:8px 10px; background:#141922">
+  attachedBox.innerHTML = `<div class="row drawer-section-heading">
     <strong>已附屬差分</strong> <span class="mini">${v.attachments.length} 項</span>
   </div>`;
   const attachList = document.createElement("div");
@@ -502,7 +502,7 @@ function renderVariantAttach(variantId: string) {
   const chooseBox = document.createElement("div");
   chooseBox.style.border = "1px solid #2a3342";
   chooseBox.style.borderRadius = "8px";
-  chooseBox.innerHTML = `<div class="row" style="padding:8px 10px; background:#141922"><strong>加入附屬差分</strong></div>`;
+  chooseBox.innerHTML = `<div class="row drawer-section-heading"><strong>加入附屬差分</strong></div>`;
   const chooseList = document.createElement("div");
   chooseList.style.padding = "8px 10px";
   chooseList.style.display = "grid";

@@ -163,7 +163,8 @@ function renderAttachmentsList(el: HTMLElement, project: Project, part: Part) {
     return;
   }
   // 依「type」彙總：同一類型當作一個開關
-  const byType = new Map(); // mode -> { total, enabled }
+  const byType = new Map<string, { total: number; enabled: number }>();
+  const overrides = (project.selections.attachments[variant.id] ??= {});
   for (const attachment of attaches) {
     const kind =
       attachment.kind && attachment.kind.trim()
@@ -174,9 +175,11 @@ function renderAttachmentsList(el: HTMLElement, project: Project, part: Part) {
         total: 0,
         enabled: 0,
       });
-    const stat = byType.get(kind);
+    const stat = byType.get(kind)!;
     stat.total++;
-    if (attachment.enabled !== false) stat.enabled++;
+    if ((overrides[attachment.layerId] ?? attachment.enabled) !== false) {
+      stat.enabled++;
+    }
   }
   // 生成切換 UI
   const frag = document.createDocumentFragment();
@@ -186,22 +189,20 @@ function renderAttachmentsList(el: HTMLElement, project: Project, part: Part) {
     lab.style.marginRight = "10px";
     const chk = document.createElement("input");
     chk.type = "checkbox";
-    // 勾選邏輯：只要該類型中有至少一個啟用，就視為勾選
-    chk.checked = stat.enabled > 0;
+    chk.checked = stat.enabled === stat.total;
+    chk.indeterminate = stat.enabled > 0 && stat.enabled < stat.total;
     chk.onchange = () => {
-      console.log("change", kind, chk.checked);
-      // 切換此類型下所有附屬差分的 enabled 狀態
       attaches.forEach((attachment) => {
         const attachmentKind  =
           attachment.kind && attachment.kind.trim()
             ? attachment.kind.trim()
             : "附屬差分";
-        if (attachmentKind === kind) attachment.enabled = chk.checked;
+        if (attachmentKind === kind) {
+          overrides[attachment.layerId] = chk.checked;
+        }
       });
-      saveToStorage(project);
       bus.emit("VARIANT_ATTACHMENT_TOGGLED", {
         variantId: variant.id,
-        attaches: attaches,
       });
     };
     const txt = document.createElement("span");
@@ -253,7 +254,6 @@ function createVariantItem(
   if (active) chip.classList.add("is-active");
 
   chip.onclick = () => {
-    console.log("click", variant.id, active);
     toggleVariant(project, partId, variant.id);
     bus.emit("VARIANT_TOGGLED", { id: variant.id, enabled: active });
   };
@@ -279,16 +279,34 @@ export function updateVariant(
 export function deleteVariant(
   project: Project,
   variantId: string,
-  part?: Part
+  _part?: Part
 ) {
   project.variants = project.variants.filter((v) => v.id !== variantId);
-  const index = project.variants.findIndex((v) => v.id === variantId);
-  if (index !== -1) {
-    project.variants[index].order = index + 1;
+  project.variants.forEach((variant, index) => {
+    variant.order = index + 1;
+  });
+  for (const part of project.parts) {
+    part.variants = part.variants.filter((id) => id !== variantId);
+    const current = project.selections.parts[part.id] ?? [];
+    project.selections.parts[part.id] = current.filter((id) => id !== variantId);
   }
-  delete project.variants[index];
   delete project.selections.variants[variantId];
-  if (part) delete part.variants[index];
+  delete project.selections.attachments[variantId];
+
+  for (const preset of project.presets) {
+    for (const partId of Object.keys(preset.selections.parts)) {
+      preset.selections.parts[partId] = preset.selections.parts[partId].filter(
+        (id) => id !== variantId
+      );
+    }
+    delete preset.selections.variants[variantId];
+    delete preset.selections.attachments[variantId];
+    for (const layerId of Object.keys(preset.layerBindings ?? {})) {
+      preset.layerBindings![layerId] = preset.layerBindings![layerId].filter(
+        (id) => id !== variantId
+      );
+    }
+  }
 }
 
 export function toggleVariant(
@@ -300,8 +318,6 @@ export function toggleVariant(
   if (!part) return;
 
   const currentVariants = project.selections.parts[partId] || [];
-  console.log("variant:", project.variants.find((v) => v.id === variantId));
-
   if (part.mode === "single") {
     project.selections.parts[partId] = [];
   } else if (part.mode === "multi" && currentVariants.includes(variantId)) {

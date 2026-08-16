@@ -28,6 +28,9 @@ export function renderLayerRow(
 ): HTMLElement {
   const row = document.createElement("div");
   row.className = "row";
+  const boundVariantCount = project.variants.filter((variant) =>
+    variant.boundLayers.includes(L.id)
+  ).length;
 
   const bulk = getBulkMode();
   const pickBox = bulk
@@ -37,21 +40,23 @@ export function renderLayerRow(
     : "";
 
   row.innerHTML = `
-  <div class="layer-row" style="width:100%">
-    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:230px">
+  <div class="layer-row">
+    <div class="layer-identity">
       ${pickBox}
-      <span class="btn-eye ${
+      <button type="button" class="btn-eye ${
         L.visible !== false ? "active" : "inactive"
-      }" data-act="vis" title="顯示/隱藏">
-        <i class="bi ${L.visible !== false ? "bi-eye" : "bi-eye-slash"}"></i>
-      </span>
+      }" data-act="vis" aria-label="${
+        L.visible !== false ? "隱藏圖層" : "顯示圖層"
+      }" aria-pressed="${L.visible !== false}">
+        <i class="bi ${L.visible !== false ? "bi-eye" : "bi-eye-slash"}" aria-hidden="true"></i>
+      </button>
       <span class="mini">z:</span>
       <input type="number" value="${
         L.zIndex
-      }" data-act="z" style="width:70px" />
+      }" data-act="z" class="input-z" aria-label="圖層 zIndex" />
       <input type="text" value="${
         L.name
-      }" data-act="name" style="min-width:140px; max-width:220px" />
+      }" data-act="name" class="layer-name" aria-label="圖層名稱" />
 
       <div class="chips" data-act="groupWrap">
         ${
@@ -73,7 +78,7 @@ export function renderLayerRow(
     </div>
 
     <div class="layer-controls">
-      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
+      <div class="layer-fields">
         <label class="mini">混合
           <select data-act="blend">
             ${BLEND_MODES.map(
@@ -88,7 +93,7 @@ export function renderLayerRow(
           }" data-act="opacity" />
           <input type="number" min="0" max="1" step="0.01" value="${
             L.opacity ?? 1
-          }" data-act="opacityNum" style="width:70px"/>
+          }" data-act="opacityNum" class="input-opacity" aria-label="圖層透明度數值"/>
         </label>
 
         <label class="mini">遮罩
@@ -100,9 +105,9 @@ export function renderLayerRow(
               L.maskSource === "group" ? "selected" : ""
             }>群組合成</option>
           </select>
-          <select data-act="mask" ${
-            L.maskSource === "group" ? 'style="display:none"' : ""
-          }>
+          <select data-act="mask" class="${
+            L.maskSource === "group" ? "is-hidden" : ""
+          }">
             <option value="">無</option>
             ${(project.masks || [])
               .map(
@@ -122,9 +127,9 @@ export function renderLayerRow(
             }>luma</option>
           </select>
 
-          <div class="chips" data-act="maskGroupsWrap" ${
-            L.maskSource === "group" ? "" : 'style="display:none"'
-          } >
+          <div class="chips ${
+            L.maskSource === "group" ? "" : "is-hidden"
+          }" data-act="maskGroupsWrap">
             ${(L.maskGroups || [])
               .map(
                 (g) => `
@@ -144,10 +149,10 @@ export function renderLayerRow(
         <label class="mini">圖片 <input type="file" data-act="file" accept="image/*"></label>
       </div>
       <div>
-        <button class="btn" data-act="bind">綁定</button>
-        <button class="btn" data-act="up">↑</button>
-        <button class="btn" data-act="down">↓</button>
-        <button class="btn danger" data-act="del">刪</button>
+        <button class="btn" data-act="bind" aria-label="編輯 ${L.name} 的變體綁定">編輯綁定 (${boundVariantCount})</button>
+        <button class="btn btn-icon" data-act="up" aria-label="圖層上移" title="圖層上移">↑</button>
+        <button class="btn btn-icon" data-act="down" aria-label="圖層下移" title="圖層下移">↓</button>
+        <button class="btn btn-danger" data-act="del">刪除</button>
       </div>
     </div>
   </div>`;
@@ -193,11 +198,11 @@ export function renderLayerRow(
     maskSrcEl.onchange = () => {
       L.maskSource = maskSrcEl.value as any;
       if (L.maskSource === "group") {
-        maskSel.style.display = "none";
-        wrap.style.display = "";
+        maskSel.classList.add("is-hidden");
+        wrap.classList.remove("is-hidden");
       } else {
-        maskSel.style.display = "";
-        wrap.style.display = "none";
+        maskSel.classList.remove("is-hidden");
+        wrap.classList.add("is-hidden");
       }
       saveToStorage(project);
       opts.onRerender();

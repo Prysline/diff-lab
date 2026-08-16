@@ -29,7 +29,7 @@ export function renderPartEditor(
   box.style.marginBottom = "8px";
 
   box.innerHTML = `
-    <div class="row-just" style="gap:8px; flex-wrap:wrap; padding:8px 0">
+    <div class="row-just editor-toolbar">
       <div class="row">
         <strong>編輯：</strong>
         <input type="text" value="${part.name}" data-act="pname">
@@ -154,7 +154,7 @@ export function renderPartEditor(
       // 管理綁定（開 Drawer 或其他 UI）
       const manageBindBtn = document.createElement("button");
       manageBindBtn.className = "btn";
-      manageBindBtn.textContent = "綁定圖層";
+      manageBindBtn.textContent = "編輯綁定";
       manageBindBtn.onclick = () => {
         bus.emit("OPEN_DRAWER", {
           kind: "variantBind",
@@ -180,19 +180,8 @@ export function renderPartEditor(
       delBtn.textContent = "刪除";
       delBtn.onclick = () => {
         if (!confirm(`刪除選項「${variant.name}」？`)) return;
-        // 從部件移除
-        part.variants = part.variants.filter((vid) => vid !== variant.id);
-        // 清理 selections
-        const current = project.selections.parts?.[part.id];
-        if (typeof current === "string" && current === variant.id) {
-          project.selections.parts[part.id] = [];
-        } else if (Array.isArray(current)) {
-          project.selections.parts[part.id] = current.filter(
-            (x) => x !== variant.id
-          );
-        }
-        saveToStorage(project);
         deleteVariant(project, variant.id);
+        saveToStorage(project);
         renderOptionsList();
       };
 

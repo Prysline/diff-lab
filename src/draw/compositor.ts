@@ -7,6 +7,7 @@ export function draw(project: Project, ctx: CanvasRenderingContext2D) {
   const { width, height, background, mirrorX } = project.canvas;
   // 重設 transform，避免累積
   ctx.save();
+  enableSmoothScaling(ctx);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, width, height);
   if (mirrorX) {
@@ -30,6 +31,7 @@ export function draw(project: Project, ctx: CanvasRenderingContext2D) {
     offA.width = width;
     offA.height = height;
     const ax = offA.getContext("2d")!;
+    enableSmoothScaling(ax);
     ax.clearRect(0, 0, width, height);
     ax.globalAlpha = layer.opacity ?? 1;
     ax.globalCompositeOperation = layer.blendMode ?? "source-over";
@@ -60,6 +62,7 @@ export function draw(project: Project, ctx: CanvasRenderingContext2D) {
         offB.width = width;
         offB.height = height;
         const bx = offB.getContext("2d")!;
+        enableSmoothScaling(bx);
         bx.clearRect(0, 0, width, height);
         bx.drawImage(offA, 0, 0);
         bx.globalCompositeOperation = "destination-in";
@@ -77,6 +80,7 @@ export function draw(project: Project, ctx: CanvasRenderingContext2D) {
           offB.width = width;
           offB.height = height;
           const bx = offB.getContext("2d")!;
+          enableSmoothScaling(bx);
           bx.clearRect(0, 0, width, height);
 
           if (layer.maskMode === "luma") {
@@ -131,6 +135,7 @@ function buildGroupMask(
   off.width = width;
   off.height = height;
   const offContext = off.getContext("2d")!;
+  enableSmoothScaling(offContext);
 
   // 把 ordered 中屬於任一指定群組的可見層合成到 off
   const set = new Set(groups.map((s) => s.trim()).filter(Boolean));
@@ -165,4 +170,9 @@ function buildGroupMask(
 
   cache.set(key, off);
   return off;
+}
+
+function enableSmoothScaling(ctx: CanvasRenderingContext2D) {
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
 }

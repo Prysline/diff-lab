@@ -4,16 +4,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#071018" />
   <title>DiffLab</title>
   <link rel="stylesheet" href="./src/styles/app.css" />
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" />
 </head>
 
 <body>
   <div class="app">
     <section class="col-left">
-      <div class="row" style="gap:10px; flex-wrap:wrap">
-        <label>畫布：
+      <header class="preview-header">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true">DL</span>
+          <div>
+            <h1>DiffLab</h1>
+            <p>角色差分工作台</p>
+          </div>
+        </div>
+        <span class="workspace-status">LOCAL / v0.5</span>
+      </header>
+      <div class="canvas-toolbar">
+        <label class="field-inline"><span>畫布</span>
           <select id="canvasSizePreset">
             <option value="800x1200">立繪 800×1200</option>
             <option value="800x1000">立繪 800×1000</option>
@@ -24,38 +34,46 @@
             <option value="custom">自訂</option>
           </select>
         </label>
-        <span id="canvasCustomSize" style="display:none">
-          W <input id="canvasWidth" type="number" min="1" value="800" style="width:80px"> ×
-          H <input id="canvasHeight" type="number" min="1" value="1200" style="width:80px">
+        <span id="canvasCustomSize" class="custom-size is-hidden">
+          <label>W <input id="canvasWidth" class="input-short" type="number" min="1" value="800"></label>
+          <span aria-hidden="true">×</span>
+          <label>H <input id="canvasHeight" class="input-short" type="number" min="1" value="1200"></label>
           <button class="btn btn-accent" id="applyCanvasSize">套用</button>
         </span>
-        <span class="badge-soft">預覽在左側 1/3（頂端對齊）</span>
-        <span class="badge-soft">縮放：<span id="previewZoomLabel">100%</span></span>
-        <input type="range" id="previewZoom" min="25" max="400" value="100" />
-        <div>
-          <button class="btn" id="toggleMirrorX"></button>
+        <div class="zoom-control" role="group" aria-label="畫布縮放">
+          <label for="previewZoom">縮放</label>
+          <input type="range" id="previewZoom" min="25" max="400" value="100" aria-label="畫布縮放滑桿">
+          <span class="zoom-value">
+            <input id="previewZoomInput" type="number" min="25" max="400" step="1" value="100" inputmode="numeric" aria-label="畫布縮放百分比">
+            <span aria-hidden="true">%</span>
+          </span>
+          <button class="btn btn-icon zoom-reset" id="resetPreviewZoom" type="button" aria-label="重設畫布縮放為 100%" title="重設為 100%">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M5.5 9a7.5 7.5 0 1 1-.3 5.2"/></svg>
+          </button>
+        </div>
+        <div class="toolbar-actions">
+          <button class="btn" id="toggleMirrorX" aria-label="切換畫布左右鏡射"></button>
           <button class="btn" id="toggleBackground">棋盤/純黑</button>
-          <button class="btn" id="exportSingle">匯出 PNG</button>
+          <button class="btn btn-accent" id="exportSingle">匯出 PNG</button>
         </div>
       </div>
-      <div class="preview-wrap" id="previewViewport">
-        <canvas id="canvasPreview" width="800" height="1200"></canvas>
+      <div class="preview-wrap" id="previewViewport" aria-label="角色差分預覽區">
+        <canvas id="canvasPreview" width="800" height="1200" role="img" aria-label="目前角色差分預覽"></canvas>
       </div>
-      <div class="toolbar">
+      <div class="toolbar" aria-label="專案操作">
         <button class="btn" id="loadDemoProject">載入範例專案</button>
         <button class="btn" id="saveProjectLocal">儲存專案</button>
         <button class="btn" id="exportProjectJSON">匯出 JSON</button>
-        <input type="file" id="importProjectJSON" accept="application/json" style="display:none">
+        <input type="file" id="importProjectJSON" class="visually-hidden" accept="application/json">
         <button class="btn" id="importProjectButton">匯入 JSON</button>
         <button class="btn btn-danger" id="resetProject">重設</button>
       </div>
-      <div class="footer">DiffLab v0.4 · 本地運行，資料存於 LocalStorage（或手動匯入/匯出 JSON）</div>
+      <div class="footer">本機運行 · 資料儲存在此瀏覽器，請定期匯出 JSON 備份</div>
     </section>
 
-    <section class="col-right">
+    <section class="col-right" aria-label="角色差分編輯面板">
       <!-- Parts -->
-      <section class="card">
-        <section id="panelParts" class="card" aria-label="Parts Panel">
+        <section id="panelParts" class="card card-parts" aria-label="部件與變體">
           <h3>部件 Parts <span class="text-mini">（單選 radio／複選 checkbox）</span></h3>
           <!-- 工具列：固定在卡片頂部，不跟著清單滾動 -->
           <div id="panelPartsTools" class="row tools"></div>
@@ -70,7 +88,6 @@
             <!-- 由 openPartEditor() 注入對應的表單/內容 -->
           </div>
         </section>
-      </section>
       <div class="col-card">
 
         <!-- Layers -->
@@ -78,11 +95,11 @@
           <h3>圖層 Layers <span class="text-mini">（透明度、混合模式、遮罩）</span></h3>
 
           <!-- 工具列：新增、更新UI、重排 -->
-          <div class="row" style="gap:8px; flex-wrap:wrap">
-            <button class="btn" id="refreshLayersUI">更新 UI</button>
+          <div class="row toolbar-row">
+            <button class="btn" id="refreshLayersUI">重新整理圖層</button>
             <button class="btn" id="addLayerButton">新增圖層</button>
             <label class="text-mini">新增 z
-              <input type="number" id="newLayerZIndex" style="width:80px" placeholder="auto">
+              <input type="number" id="newLayerZIndex" class="input-short" placeholder="auto">
             </label>
             <button class="btn" id="reorderLayersByZIndex">按 zIndex 重新排序</button>
 
@@ -90,17 +107,17 @@
             <button class="btn" id="toggleLayersBulkMode">批次選取：關</button>
 
             <!-- 這三顆會跟著批次模式顯示/隱藏 -->
-            <span id="layersBulkToolbar" style="display:none">
+            <span id="layersBulkToolbar" class="bulk-toolbar is-hidden">
               <button class="btn btn-danger" id="deleteSelectedLayers">刪除勾選</button>
               <button class="btn" id="selectAllLayers">全選</button>
               <button class="btn" id="selectNoLayers">全不選</button>
             </span>
 
             <!-- 群組功能 -->
-            <select id="layerGroupFilter" class="text-mini">
+            <select id="layerGroupFilter" class="text-mini" aria-label="篩選圖層群組">
               <option value="__ALL__">全部群組</option>
             </select>
-            <label class="text-mini" style="user-select:none">
+            <label class="text-mini label-check">
               <input id="filterVisibleLayersOnly" type="checkbox"> 只顯示可見
             </label>
             <button class="btn" id="toggleLayerGroupsCollapse">全部折疊/展開</button>
@@ -112,33 +129,28 @@
 
 
         <!-- Presets -->
-        <div class="card">
+        <div class="card card-presets">
           <h3>差分 Presets</h3>
-          <div class="row" style="gap:8px; flex-wrap:wrap">
+          <div class="row toolbar-row">
             <button class="btn" id="selectAllPresets">全選</button>
             <button class="btn" id="selectNoPresets">全不選</button>
             <button class="btn btn-accent" id="exportSelectedPresets">匯出勾選 Presets</button>
+            <button class="btn btn-danger" id="deleteCheckedPresets">刪除勾選 Presets</button>
           </div>
-          <div class="row">
-            <input id="newPresetName" type="text" placeholder="新差分名稱" />
+          <div class="row preset-create-row">
+            <input id="newPresetName" type="text" placeholder="新差分名稱" aria-label="新差分名稱" />
             <button class="btn btn-accent" id="createPresetFromCurrent">儲存目前為差分</button>
           </div>
           <div id="panelPresets" class="scroll"></div>
-          <div class="separator"></div>
-          <div class="grid-3">
-            <button class="btn" id="applySelectedPreset">套用選取</button>
-            <button class="btn" id="renameSelectedPreset">重新命名</button>
-            <button class="btn btn-danger" id="deleteSelectedPreset">刪除</button>
-          </div>
         </div>
 
         <!-- Masks -->
         <div class="card">
           <h3>遮罩 Masks <span class="text-mini">（上傳、改名、切換模式、刪除）</span></h3>
-          <div class="row" style="gap:8px; flex-wrap:wrap">
+          <div class="row toolbar-row">
             <button class="btn" id="addMaskButton">新增遮罩</button>
           </div>
-          <div id="panelMasks" class="scroll" style="max-height:40vh"></div>
+          <div id="panelMasks" class="scroll masks-list"></div>
         </div>
 
         <!-- Drawer 抽屜：圖層/變體綁定、附屬差分管理 -->
@@ -146,11 +158,11 @@
         <div class="drawer" id="drawerRoot">
           <div class="drawer-header">
             <div>
-              <div id="drawerTitle" style="font-weight:600">綁定管理</div>
+              <div id="drawerTitle" class="drawer-title">綁定管理</div>
               <div id="drawerSubtitle" class="text-mini">—</div>
             </div>
-            <div style="display:flex; gap:6px">
-              <input type="text" id="drawerSearchInput" placeholder="搜尋…" style="width:180px">
+            <div class="drawer-actions">
+              <input type="search" id="drawerSearchInput" class="drawer-search" placeholder="搜尋…" aria-label="搜尋綁定項目">
               <button class="btn" id="drawerCloseButton">關閉</button>
             </div>
           </div>
@@ -158,7 +170,7 @@
           <div class="drawer-body" id="drawerBody"></div>
         </div>
         <datalist id="layerGroupsDatalist"></datalist>
-
+      </div>
     </section>
   </div>
 

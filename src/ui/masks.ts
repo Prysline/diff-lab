@@ -89,27 +89,24 @@ function render() {
   _project.masks ||= [];
 
   _panel.innerHTML = "";
+  if (_project.masks.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "empty-state";
+    empty.textContent = "尚未建立遮罩。需要局部透明或亮度遮罩時再新增。";
+    _panel.appendChild(empty);
+    return;
+  }
   _project.masks.forEach((m, i) => {
     const row = document.createElement("div");
-    row.className = "row";
-    row.style.flexWrap = "wrap";
+    row.className = "row mask-row";
 
     // 縮圖
     const thumb = document.createElement("div");
-    thumb.style.width = "54px";
-    thumb.style.height = "54px";
-    thumb.style.border = "1px solid #2a3342";
-    thumb.style.borderRadius = "8px";
-    thumb.style.overflow = "hidden";
-    thumb.style.display = "flex";
-    thumb.style.alignItems = "center";
-    thumb.style.justifyContent = "center";
-    thumb.style.background = "#0c0f14";
+    thumb.className = "mask-thumb";
     if (m.imageSrc) {
       const img = document.createElement("img");
+      img.className = "mask-thumb-image";
       img.src = m.imageSrc;
-      img.style.maxWidth = "100%";
-      img.style.maxHeight = "100%";
       thumb.appendChild(img);
     } else {
       const span = document.createElement("span");
@@ -121,15 +118,11 @@ function render() {
 
     // 編輯欄
     const col = document.createElement("div");
-    col.style.display = "grid";
-    col.style.gridTemplateColumns = "1fr 1fr 1fr";
-    col.style.gap = "8px";
-    col.style.alignItems = "center";
-    col.style.flex = "1";
+    col.className = "mask-fields";
 
     col.innerHTML = `
       <label class="mini">ID
-        <input type="text" value="${m.id}" data-act="id" style="width:160px">
+        <input type="text" value="${m.id}" data-act="id" class="mask-id">
       </label>
       <label class="mini">名稱
         <input type="text" value="${m.name || ""}" data-act="name">
@@ -148,8 +141,8 @@ function render() {
         <input type="file" accept="image/*" data-act="file">
       </label>
       <div></div>
-      <div style="text-align:right">
-        <button class="btn danger" data-act="del">刪除</button>
+      <div class="mask-actions">
+        <button class="btn btn-danger" data-act="del">刪除</button>
       </div>
     `;
     row.appendChild(col);
