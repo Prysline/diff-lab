@@ -1,7 +1,9 @@
 {
-    "baseUrl":"src",
-    "paths": {"@/*": ["*"]},
     "compilerOptions": {
+        "baseUrl": "src",
+        "paths": {
+            "@/*": ["*"]
+        },
         "target": "ESNext",
         "module": "ESNext",
         "lib": [
