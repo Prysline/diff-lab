@@ -1,50 +1,76 @@
-import { Layer, Project } from "../types/models";
+import { Layer, Project, Variant } from "../types/models";
+
+export function collectControlledLayerIds(p: Project): Set<string> {
+  const ids = new Set<string>();
+  for (const variant of p.variants) {
+    variant.boundLayers.forEach((id) => ids.add(id));
+    variant.attachments.forEach((attachment) => ids.add(attachment.layerId));
+  }
+  return ids;
+}
+
+export function collectActiveVariantIds(p: Project): Set<string> {
+  const referencedByParts = new Set(p.parts.flatMap((part) => part.variants));
+  const active = new Set<string>();
+
+  for (const part of p.parts) {
+    const selected = p.selections.parts?.[part.id] ?? [];
+    const ids = part.mode === "single" ? selected.slice(0, 1) : selected;
+    ids.forEach((id) => active.add(id));
+  }
+
+  for (const variant of p.variants) {
+    if (
+      !referencedByParts.has(variant.id) &&
+      p.selections.variants?.[variant.id] === true
+    ) {
+      active.add(variant.id);
+    }
+  }
+  return active;
+}
+
+export function resolveVisibleLayerIds(p: Project): Set<string> {
+  const controlled = collectControlledLayerIds(p);
+  const show = new Set(
+    p.layers
+      .filter((layer) => layer.visible && !controlled.has(layer.id))
+      .map((layer) => layer.id)
+  );
+  const variantsById = new Map(
+    p.variants.map((variant) => [variant.id, variant])
+  );
+
+  const addVariantLayers = (variant: Variant) => {
+    variant.boundLayers.forEach((id) => show.add(id));
+    variant.attachments.forEach((attachment) => {
+      const enabled =
+        p.selections.attachments?.[variant.id]?.[attachment.layerId] ??
+        attachment.enabled;
+      if (enabled) show.add(attachment.layerId);
+    });
+  };
+
+  collectActiveVariantIds(p).forEach((id) => {
+    const variant = variantsById.get(id);
+    if (variant) addVariantLayers(variant);
+  });
+
+  Object.entries(p.selections.layerVisibility ?? {}).forEach(
+    ([layerId, visible]) => {
+      if (visible) show.add(layerId);
+      else show.delete(layerId);
+    }
+  );
+  return show;
+}
 
 /** 根據 selections + 變體 + 部件 + 覆寫，計算最終可見層清單（已排序） */
 export function computeVisibleLayers(p: Project): Layer[] {
-  const byId = new Map(p.layers.map(l => [l.id, l]));
-  const show = new Set<string>();
-  const hide = new Set<string>();
-
-  // 1) layerVisibility 覆寫（最高優先）
-  const lv = p.selections.layerVisibility ?? {};
-  for (const [layerId, v] of Object.entries(lv)) {
-    if (v) show.add(layerId); else hide.add(layerId);
-  }
-
-  // 2) 變體（boundLayers + attachments）
-  for (const v of p.variants) {
-    const enabled = p.selections.variants?.[v.id] ?? v.enabled;
-    if (!enabled) continue;
-    v.boundLayers.forEach(id => show.add(id));
-    v.attachments.filter(a => a.enabled).forEach(a => show.add(a.layerId));
-  }
-
-  // 3) 部件（單選/複選）
-  for (const part of p.parts) {
-    const sel = p.selections.parts?.[part.id];
-    if (!sel) continue;
-    if (part.mode === "single" && typeof sel === "string") {
-      const opt = part.options.find(o => o.id === sel);
-      opt?.layerIds?.forEach(id => show.add(id));
-    } else if (Array.isArray(sel)) {
-      sel.forEach(optId => {
-        const opt = part.options.find(o => o.id === optId);
-        opt?.layerIds?.forEach(id => show.add(id));
-      });
-    }
-  }
-
-  // 4) 圖層自身 visible（若仍未指定）
-  p.layers.forEach(l => {
-    if (!show.has(l.id) && !hide.has(l.id) && l.visible) show.add(l.id);
-  });
-
-  // 套用 hide（任何來源明確隱藏即隱藏）
-  hide.forEach(id => show.delete(id));
-
-  // 以 zIndex 排序輸出
-  const result = Array.from(show).map(id => byId.get(id)!).filter(Boolean);
+  const byId = new Map(p.layers.map((layer) => [layer.id, layer]));
+  const result = Array.from(resolveVisibleLayerIds(p))
+    .map((id) => byId.get(id))
+    .filter((layer): layer is Layer => Boolean(layer));
   result.sort((a, b) => a.zIndex - b.zIndex);
   return result;
 }

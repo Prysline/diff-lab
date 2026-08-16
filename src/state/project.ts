@@ -8,6 +8,7 @@ import {
   Preset,
   AttachmentRef,
   SelectionSnapshot,
+  LayerOverride,
   BlendMode,
   ProjectMeta,
 } from "../types/models";
@@ -30,7 +31,7 @@ export function emptyProject(name = "Demo Project"): Project {
       parts: {}, variants: {},
       attachments: {}
     },
-    meta: { version: "0.5.0", createdAt: new Date().toISOString(), name },
+    meta: { version: "0.5.1", createdAt: new Date().toISOString(), name },
   };
 }
 
@@ -75,27 +76,32 @@ function normalizeAttachment(item: RawAttachment): AttachmentRef | null {
   return { layerId, kind, enabled };
 }
 
-/** 收集並去重 boundLayers：v.boundLayers → v.linkedLayers → inferredBound */
+/**
+ * 取得圖層綁定來源：
+ * - 新格式 boundLayers 是最高優先的 canonical 資料。
+ * - 舊格式若 layer-side linkedBy 有資料，以它為準；它比曾出現不同步的
+ *   variant-side linkedLayers 完整。
+ * - 只有前兩者都沒有時才回退至 linkedLayers。
+ */
 function collectBoundLayers(
   v: any,
   id: string,
   inferredBound: Map<string, Set<string>>
 ): string[] {
-  const merged = new Set<string>();
-
-  const addList = (lst: unknown) => {
-    if (Array.isArray(lst))
-      for (const x of lst) if (isNonEmptyString(x)) merged.add(x);
-  };
-
-  addList(v?.boundLayers);
-  addList(v?.linkedLayers);
+  const canonical = Array.isArray(v?.boundLayers)
+    ? v.boundLayers.filter(isNonEmptyString)
+    : [];
+  if (canonical.length > 0) return Array.from(new Set(canonical));
 
   const inferred = inferredBound.get(id);
-  if (inferred)
-    for (const lid of inferred) if (isNonEmptyString(lid)) merged.add(lid);
+  if (inferred?.size) {
+    return Array.from(inferred).filter(isNonEmptyString);
+  }
 
-  return Array.from(merged);
+  const legacy = Array.isArray(v?.linkedLayers)
+    ? v.linkedLayers.filter(isNonEmptyString)
+    : [];
+  return Array.from(new Set(legacy));
 }
 
 /** 基礎欄位：統一預設值 */
@@ -176,14 +182,14 @@ function normalizeVariants(
 }
 
 /**
- * 將舊版 Project 正規化為 v0.5：
+ * 將舊版 Project 正規化為 v0.5.1：
  * - variants map → array
  * - variants.linkedLayers → variants.boundLayers（若空，用 layers[].linkedBy 反推並合併去重）
  * - variants.attachLayers → variants.attachments（支援舊欄位 type → kind）
  * - presets.layerParams / selections.layerParams → layerOverrides
  * - masks: mode/invert → maskMode/maskInvert
  * - layers: 刪除 linkedBy / asMask，補預設
- * - parts: type → mode，variants[] → options[]
+ * - parts: type → mode，保留 variants[]
  */
 export function migrate(input: any): Project {
   const src: any = structuredClone(input ?? {});
@@ -191,7 +197,7 @@ export function migrate(input: any): Project {
 
   /* ------- 基本欄位 ------- */
   const meta: ProjectMeta = {
-    version: "0.5.0",
+    version: "0.5.1",
     createdAt: src.meta?.createdAt || nowISO,
     name: src.meta?.name,
   };
@@ -209,7 +215,7 @@ export function migrate(input: any): Project {
     ? src.parts.map((p: any) => ({
         id: String(p.id),
         name: String(p.name ?? p.id),
-        mode: p.type === "multi" ? "multi" : "single",
+        mode: p.mode === "multi" || p.type === "multi" ? "multi" : "single",
         variants: Array.isArray(p.variants)
           ? p.variants.map((id: any) => String(id))
           : [],
@@ -243,12 +249,18 @@ export function migrate(input: any): Project {
           transform: L.transform ?? undefined,
         };
 
-        if (L.linkedBy.length > 0) {
-          if (!boundLayersMap.has(L.linkedBy)) {
-            boundLayersMap.set(L.linkedBy, new Set());
+        const linkedBy = Array.isArray(L.linkedBy)
+          ? L.linkedBy
+          : typeof L.linkedBy === "string"
+          ? [L.linkedBy]
+          : [];
+        linkedBy.forEach((variantId: unknown) => {
+          if (!isNonEmptyString(variantId)) return;
+          if (!boundLayersMap.has(variantId)) {
+            boundLayersMap.set(variantId, new Set());
           }
-          boundLayersMap.get(L.linkedBy)?.add(L.id);
-        }
+          boundLayersMap.get(variantId)?.add(L.id);
+        });
 
         // 清掉舊欄位
         delete (out as any).linkedBy;
@@ -272,48 +284,24 @@ export function migrate(input: any): Project {
       }))
     : [];
 
-  /* ------- variants（map → array，移除 enabled 狀態） ------- */
-  const oldVarMap =
-    src.variants && typeof src.variants === "object" ? src.variants : {};
-  const variants: Variant[] = Object.keys(oldVarMap).map((vid) => {
-    const ov = oldVarMap[vid] || {};
-    return {
-      id: vid,
-      name: String(ov.name ?? vid),
-      type: (ov.type as Variant["type"]) || "custom",
-      boundLayers: Array.isArray(ov.linkedLayers)
-        ? ov.linkedLayers.map((x: any) => String(x))
-        : [],
-      attachments: Array.isArray(ov.attachLayers)
-        ? ov.attachLayers.map((a: any) => ({
-            layerId: String(a.layerId),
-            kind: a.type ? String(a.type) : undefined,
-          }))
-        : [],
-      order: typeof ov.order === "number" ? ov.order : undefined,
-    } as Variant;
-  });
-  boundLayersMap.forEach((layerIds, vid) => {
-    if (!layerIds.size) return;
-    const variantId = vid[0]
-    const variant = variants.find((v) => v.id === variantId);
-    console.log("variant", variant);
-    console.log("boundLayers", variantId, layerIds);
-    layerIds.forEach((layerId) => {
-      if (variant?.boundLayers?.includes(layerId)) return;
-      variant?.boundLayers?.push(layerId);
-    });
-  });
+  /* ------- variants（map/array → canonical array） ------- */
+  const variants = normalizeVariants(src, boundLayersMap);
+  const rawVariantEntries: Array<[string, any]> = Array.isArray(src.variants)
+    ? src.variants
+        .filter((variant: any) => isNonEmptyString(variant?.id))
+        .map((variant: any) => [String(variant.id), variant])
+    : Object.entries(src.variants ?? {});
 
   /* ------- selections：舊 { partId: string[] } → 新快照 ------- */
-  const selPartsRaw =
+  const selectionSource =
     src.selections && typeof src.selections === "object" ? src.selections : {};
+  const selPartsRaw = selectionSource.parts ?? selectionSource;
   const snapshot: SelectionSnapshot = {
     parts: {},
-    variants: {}, // v0.4 沒有 → 先給空表
-    attachments: {}, // 從舊 attachLayers.enabled 搬過來
-    layerVisibility: undefined,
-    layerOverrides: undefined,
+    variants: { ...(selectionSource.variants ?? {}) },
+    attachments: structuredClone(selectionSource.attachments ?? {}),
+    layerVisibility: selectionSource.layerVisibility,
+    layerOverrides: selectionSource.layerOverrides,
   };
 
   // parts[]
@@ -325,8 +313,7 @@ export function migrate(input: any): Project {
   }
 
   // attachments（把舊 enabled 狀態挪到 selections.attachments）
-  for (const vid of Object.keys(oldVarMap)) {
-    const ov = oldVarMap[vid];
+  for (const [vid, ov] of rawVariantEntries) {
     if (!Array.isArray(ov?.attachLayers)) continue;
     for (const a of ov.attachLayers) {
       if (!snapshot.attachments![vid]) snapshot.attachments![vid] = {};
@@ -339,27 +326,78 @@ export function migrate(input: any): Project {
   /* ------- presets（若存在則把 selections 同步轉型） ------- */
   const presets: Preset[] = Array.isArray(src.presets)
     ? src.presets.map((preset: any): Preset => {
+        const presetSelections =
+          preset?.selections && typeof preset.selections === "object"
+            ? preset.selections
+            : {};
         const newSnap: SelectionSnapshot = {
           parts: {},
-          variants: {},
-          attachments: {},
-          layerOverrides: undefined,
+          variants: { ...(presetSelections.variants ?? {}) },
+          attachments: structuredClone(presetSelections.attachments ?? {}),
+          layerVisibility: presetSelections.layerVisibility
+            ? { ...presetSelections.layerVisibility }
+            : undefined,
+          layerOverrides: Array.isArray(presetSelections.layerOverrides)
+            ? structuredClone(presetSelections.layerOverrides)
+            : undefined,
         };
+        for (const p of parts) {
+          const raw = presetSelections.parts?.[p.id] ?? presetSelections[p.id];
+          newSnap.parts[p.id] = Array.isArray(raw)
+            ? raw.map((id: unknown) => String(id))
+            : typeof raw === "string" && raw
+            ? [raw]
+            : [];
+        }
+
+        let layerOverrides: LayerOverride[] | undefined;
+        let layerBindings: Record<string, string[]> | undefined;
         if (
-          preset &&
-          preset.selections &&
-          typeof preset.selections === "object"
+          preset.layerParams &&
+          typeof preset.layerParams === "object" &&
+          !Array.isArray(preset.layerParams)
         ) {
-          for (const p of parts) {
-            newSnap.parts[p.id] = preset.selections[p.id];
+          layerOverrides = [];
+          layerBindings = {};
+          for (const [layerId, value] of Object.entries<any>(preset.layerParams)) {
+            if (!value || typeof value !== "object") continue;
+            const patch: LayerOverride["patch"] = {};
+            if (typeof value.visible === "boolean") patch.visible = value.visible;
+            if (typeof value.opacity === "number") patch.opacity = value.opacity;
+            if (typeof value.blendMode === "string") patch.blendMode = value.blendMode;
+            if (value.maskId === null || typeof value.maskId === "string") patch.maskId = value.maskId;
+            if (value.maskMode === "alpha" || value.maskMode === "luma") patch.maskMode = value.maskMode;
+            if (typeof value.maskInvert === "boolean") patch.maskInvert = value.maskInvert;
+            if (value.transform && typeof value.transform === "object") {
+              patch.transform = structuredClone(value.transform);
+            }
+            layerOverrides.push({ id: layerId, patch });
+            const linkedBy = Array.isArray(value.linkedBy)
+              ? value.linkedBy.filter(isNonEmptyString)
+              : typeof value.linkedBy === "string" && value.linkedBy
+              ? [value.linkedBy]
+              : [];
+            layerBindings[layerId] = Array.from(new Set(linkedBy));
+          }
+        } else {
+          const rawOverrides = Array.isArray(preset.layerOverrides)
+            ? preset.layerOverrides
+            : Array.isArray(preset.layerParams)
+            ? preset.layerParams
+            : newSnap.layerOverrides;
+          layerOverrides = Array.isArray(rawOverrides)
+            ? structuredClone(rawOverrides)
+            : undefined;
+          if (preset.layerBindings && typeof preset.layerBindings === "object") {
+            layerBindings = {};
+            for (const [layerId, variantIds] of Object.entries<any>(preset.layerBindings)) {
+              layerBindings[layerId] = Array.isArray(variantIds)
+                ? Array.from(new Set(variantIds.filter(isNonEmptyString)))
+                : [];
+            }
           }
         }
-        if (Array.isArray(preset.layerParams)) {
-          // 舊 layerParams → layerOverrides（直接沿用既有欄位型別）
-          (newSnap as any).layerOverrides = preset.layerParams;
-        } else if (Array.isArray(preset.layerOverrides)) {
-          newSnap.layerOverrides = preset.layerOverrides;
-        }
+        newSnap.layerOverrides = layerOverrides;
 
         return {
           id: String(
@@ -367,7 +405,8 @@ export function migrate(input: any): Project {
           ),
           name: String(preset.name ?? "Preset"),
           selections: newSnap,
-          layerOverrides: newSnap.layerOverrides,
+          layerOverrides,
+          layerBindings,
           exportNameTemplate:
             typeof preset.exportNameTemplate === "string"
               ? preset.exportNameTemplate
@@ -376,8 +415,6 @@ export function migrate(input: any): Project {
         };
       })
     : [];
-
-  console.log("presets:", presets);
 
   /* ------- 規則一、規則二：單選保底 + 缺漏補齊 ------- */
   // 先做一個查表：variantId 屬於哪些 part

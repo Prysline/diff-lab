@@ -15,12 +15,30 @@ export function deleteLayer(project: Project, layerId: string) {
     v.attachments = (v.attachments || []).filter((a) => a.layerId !== layerId);
   }
 
-  // parts options 若有 layerIds 也一併剔除
-  for (const p of project.parts) {
-    p.options.forEach((opt) => {
-      if (opt.layerIds)
-        opt.layerIds = opt.layerIds.filter((id) => id !== layerId);
-    });
+  for (const attachmentOverrides of Object.values(
+    project.selections.attachments
+  )) {
+    delete attachmentOverrides[layerId];
+  }
+  delete project.selections.layerVisibility?.[layerId];
+  project.selections.layerOverrides = project.selections.layerOverrides?.filter(
+    (override) => override.id !== layerId
+  );
+
+  for (const preset of project.presets) {
+    for (const attachmentOverrides of Object.values(
+      preset.selections.attachments
+    )) {
+      delete attachmentOverrides[layerId];
+    }
+    delete preset.selections.layerVisibility?.[layerId];
+    preset.selections.layerOverrides = preset.selections.layerOverrides?.filter(
+      (override) => override.id !== layerId
+    );
+    preset.layerOverrides = preset.layerOverrides?.filter(
+      (override) => override.id !== layerId
+    );
+    if (preset.layerBindings) delete preset.layerBindings[layerId];
   }
 
   saveToStorage(project);

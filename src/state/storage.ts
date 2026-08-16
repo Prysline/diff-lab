@@ -1,5 +1,6 @@
 import { Project } from "../types/models";
 import { serializeProjectForSave } from "./persist";
+import { assetsRuntime } from "./assets";
 
 const KEY = "difflab-project";
 
@@ -11,7 +12,10 @@ export function saveToStorage(
   }
 ) {
   try {
-    const clean = serializeProjectForSave(p, deps);
+    const clean = serializeProjectForSave(p, deps ?? {
+      layerLastDataURL: assetsRuntime.layerLastDataURL,
+      maskLastDataURL: assetsRuntime.maskLastDataURL,
+    });
     localStorage.setItem(KEY, JSON.stringify(clean));
   } catch (e) {
     console.warn("[storage] save error", e);
@@ -28,7 +32,11 @@ export function loadFromStorage(): Project | null {
 }
 
 export function exportProjectJSON(p: Project) {
-  const blob = new Blob([JSON.stringify(p, null, 2)], { type: "application/json" });
+  const clean = serializeProjectForSave(p, {
+    layerLastDataURL: assetsRuntime.layerLastDataURL,
+    maskLastDataURL: assetsRuntime.maskLastDataURL,
+  });
+  const blob = new Blob([JSON.stringify(clean, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `${p.meta.name ?? "project"}-${Date.now()}.json`;

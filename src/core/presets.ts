@@ -23,6 +23,17 @@ export function captureLayerOverrides(project: Project): LayerOverride[] {
   }));
 }
 
+/** 建立目前 layer -> variant 的完整綁定快照。 */
+export function captureLayerBindings(project: Project): Record<string, string[]> {
+  const result: Record<string, string[]> = {};
+  for (const layer of project.layers) {
+    result[layer.id] = project.variants
+      .filter((variant) => variant.boundLayers.includes(layer.id))
+      .map((variant) => variant.id);
+  }
+  return result;
+}
+
 /** 深拷貝 selections，避免共享參考 */
 export function cloneSelections(sel: SelectionSnapshot): SelectionSnapshot {
   return JSON.parse(JSON.stringify(sel)) as SelectionSnapshot;
@@ -33,11 +44,13 @@ export function captureCurrentAsPreset(project: Project, name: string): Preset {
   const id = `preset_${Math.random().toString(36).slice(2, 8)}`;
   const selections = cloneSelections(project.selections);
   const layerOverrides = captureLayerOverrides(project);
+  const layerBindings = captureLayerBindings(project);
   return {
     id,
     name,
     selections,
     layerOverrides,
+    layerBindings,
     mirrorX: !!project.canvas.mirrorX,
   };
 }
@@ -59,7 +72,28 @@ export function applyPreset(project: Project, preset: Preset) {
     Object.assign(L, ov.patch);
   }
 
-  // 3) 依選取狀態套用到圖層可視等（你的模組負責實作）
+  // 3) 恢復 Preset 記錄的圖層綁定；未收錄的圖層保持現況。
+  if (preset.layerBindings) {
+    const capturedLayerIds = new Set(Object.keys(preset.layerBindings));
+    for (const variant of project.variants) {
+      variant.boundLayers = variant.boundLayers.filter(
+        (layerId) => !capturedLayerIds.has(layerId)
+      );
+    }
+    const variantsById = new Map(
+      project.variants.map((variant) => [variant.id, variant])
+    );
+    for (const [layerId, variantIds] of Object.entries(preset.layerBindings)) {
+      for (const variantId of variantIds) {
+        const variant = variantsById.get(variantId);
+        if (variant && !variant.boundLayers.includes(layerId)) {
+          variant.boundLayers.push(layerId);
+        }
+      }
+    }
+  }
+
+  // 4) 依選取狀態套用到圖層可視等
   applySelectionsToLayers(project);
 }
 

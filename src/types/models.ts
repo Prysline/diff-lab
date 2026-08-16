@@ -138,6 +138,8 @@ export interface Preset {
   name: string;
   selections: SelectionSnapshot;
   layerOverrides?: LayerOverride[];
+  /** Preset 套用時要恢復的 layer -> variant 綁定快照。 */
+  layerBindings?: Record<string, string[]>;
   exportNameTemplate?: string; // 覆寫全域模板
   mirrorX?: boolean; // canvas 左右鏡射狀態
 }
